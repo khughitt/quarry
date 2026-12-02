@@ -11,6 +11,23 @@ from quarry.errors import QuarryError
 REG = ids.Registry.default()
 
 
+@pytest.mark.parametrize("text", ["10.1002/RMV.2424", "DOI:10.1002/RMV.2424"])
+def test_parse_doi_preserves_local_spelling(text):
+    assert str(ids.parse_doi(text, REG)) == "doi:10.1002/RMV.2424"
+
+
+@pytest.mark.parametrize("text", ["https://doi.org/10.1002/rmv.2424", "pubmed:36708022", ""])
+def test_parse_doi_rejects_non_doi_input(text):
+    with pytest.raises(QuarryError):
+        ids.parse_doi(text, REG)
+
+
+def test_doi_key_folds_only_ascii_letters():
+    assert ids.doi_key("10.1002/RMV.2424") == ids.doi_key("10.1002/rmv.2424")
+    assert ids.doi_key("10.1002/rmv-2424") != ids.doi_key("10.1002/rmv.2424")
+    assert ids.doi_key("10.1002/Å") != ids.doi_key("10.1002/å")
+
+
 def declaring(*declarations: str) -> Catalog:
     """A catalog whose resources 0, 1, ... each declare one local prefix, in order."""
     route = Route("rest", "https://x.example", 0.5, "x", "none", False)

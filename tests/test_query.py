@@ -20,6 +20,21 @@ def test_valid_queries():
     Query(native="cancer[Title]", limit=10)          # -n stays allowed beside --native
 
 
+def test_doi_is_a_search_query_by_itself():
+    assert Query(doi="10.1002/rmv.2424").filter_names() == set()
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"phrases": ("x",)}, {"filters": {"organism": "human"}}, {"native": "x"},
+    {"exact": True}, {"since": date(2020, 1, 1)}, {"until": date(2020, 1, 1)},
+    {"during": Window(utc(2020, 1, 1), utc(2020, 1, 2))},
+    {"at": utc(2020, 1, 1)}, {"limit": 1},
+])
+def test_doi_cannot_be_combined_with_other_query_modes(kwargs):
+    with pytest.raises(ValueError, match="--doi"):
+        Query(doi="10.1002/rmv.2424", **kwargs)
+
+
 @pytest.mark.parametrize("name", ["organism", "other"])
 @pytest.mark.parametrize("value", ["", " ", "\t\n"])
 def test_blank_filters_are_refused_at_the_shared_query_boundary(name, value):

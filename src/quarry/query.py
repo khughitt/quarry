@@ -54,6 +54,7 @@ class Query:
     native: str | None = None
     during: Window | None = None
     at: datetime | None = None
+    doi: str | None = None
 
     def filter_names(self) -> set[str]:
         """Every domain filter the query carries, the time filters included."""
@@ -65,6 +66,12 @@ class Query:
         return names
 
     def __post_init__(self) -> None:
+        if self.doi is not None:
+            if (not self.doi or self.phrases or self.filters or self.exact or self.native is not None
+                    or self.since is not None or self.until is not None
+                    or self.during is not None or self.at is not None or self.limit is not None):
+                raise ValueError("--doi needs one DOI and cannot be combined with phrases, filters, --native, --exact or -n")
+            return
         if self.native is not None:
             if self.phrases or self.filters or self.exact:
                 raise ValueError("--native replaces phrases, filters and --exact; give it alone")

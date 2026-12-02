@@ -12,14 +12,14 @@ from refs import Registry
 
 from quarry import ids
 from quarry.adapters import eutils
-from quarry.adapters.base import NO_TIME, Prepared
+from quarry.adapters.base import NO_TIME, Prepared, doi_literal_refusal
 from quarry.catalog import Resource
 from quarry.errors import QuarryError
 from quarry.files import File
 from quarry.http import Client, UpstreamError
 from quarry.ids import Curie
 from quarry.query import Query
-from quarry.results import Coverage, Result, completeness
+from quarry.results import Coverage, Result, completeness, distinct
 
 STRINGS = ("title", "sortpubdate", "fulljournalname")
 UNVERSIONED_PMC = re.compile(r"PMC([0-9]+)")
@@ -37,6 +37,10 @@ class _PmcPreflight:
 def compile_query(query: Query) -> str:
     if query.native is not None:
         return query.native
+    if query.doi is not None:
+        if reason := doi_literal_refusal(query.doi, "PubMed"):
+            raise QuarryError("unsupported_filter", reason)
+        return f'"{query.doi}"[aid]'
     clauses = [eutils.phrases(query)]
     when = eutils.dates(query)
     if when:
@@ -212,6 +216,8 @@ class Pubmed:
         return self.prepare(query).execute(client)
 
     def unexpressed(self, query: Query) -> str | None:
+        if query.doi is not None:
+            return doi_literal_refusal(query.doi, "PubMed")
         return None
 
     def prepare(self, query: Query) -> Prepared:
@@ -221,6 +227,12 @@ class Pubmed:
             count, ids_list, notices = eutils.esearch(client, self.route, "pubmed", q, query.limit)
             rows = [_row(d, self.registry) for d in eutils.esummary(client, self.route, "pubmed", ids_list)]
             complete = completeness(total=count, returned=len(rows), limit=query.limit, short_page=False)
+            if query.doi is not None:
+                if any(row.id != f"pubmed:{uid}" for row, uid in zip(rows, ids_list, strict=True)):
+                    raise UpstreamError("pubmed esummary: returned PMID does not match the candidate")
+                wanted = f"doi:{ids.doi_key(query.doi)}"
+                rows = [row for row in distinct(rows) if any(ids.doi_key(xref) == wanted for xref in row.xrefs)]
+                return Coverage(self.resource.id, q, "doi", len(rows), len(rows), complete, warnings=notices), rows
             match = "native" if query.native is not None else self.match
             return Coverage(self.resource.id, q, match, count, len(rows), complete, warnings=notices), rows
 

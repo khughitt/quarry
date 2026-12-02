@@ -67,6 +67,48 @@ def test_compile_phrases_dates_and_native():
     assert europepmc.compile_query(Query(phrases=("a:b (c-d) + e/f",))) == '("a:b (c-d) + e/f")'
 
 
+def test_doi_search_checks_every_candidate_page():
+    request = Query(doi="10.1002/RMV.2424")
+    near = {**DOC, "doi": "10.1002/rmv-2424"}
+    hit = {**DOC, "id": "36708022", "pmid": "36708022", "doi": "10.1002/rmv.2424"}
+    cov, rows, seen = search_pages([page(2, [near], "next"), page(2, [hit])], request)
+    assert [req.url.params["query"] for req in seen] == ['DOI:"10.1002/RMV.2424"'] * 2
+    assert [req.url.params["cursorMark"] for req in seen] == ["*", "next"]
+    assert all(req.url.params["synonym"] == "false" for req in seen)
+    assert (cov.match, cov.total, cov.returned, cov.complete) == ("doi", 1, 1, "total")
+    assert [row.id for row in rows] == ["europepmc:MED/36708022"]
+    assert "doi:10.1002/rmv.2424" in rows[0].xrefs
+
+
+@pytest.mark.parametrize("last", [[], [DOC]])
+def test_doi_search_rejects_missing_or_duplicate_candidate_page(last):
+    client, _, _ = client_pages([page(2, [DOC], "next"), page(2, last)])
+    with client, pytest.raises(QuarryError) as caught:
+        adapter().search(client, Query(doi="10.1002/rmv.2424"))
+    assert caught.value.kind == "incomplete_listing"
+
+
+@pytest.mark.parametrize("value, kind", [(None, None), (7, "upstream_failed")])
+def test_doi_search_distinguishes_missing_and_malformed_metadata(value, kind):
+    client, _, _ = client_pages([page(1, [{**DOC, "doi": value}])])
+    query = Query(doi="10.1002/rmv.2424")
+    with client:
+        if kind:
+            with pytest.raises(QuarryError) as caught:
+                adapter().search(client, query)
+            assert caught.value.kind == kind
+        else:
+            cov, rows = adapter().search(client, query)
+            assert rows == [] and cov.total == cov.returned == 0 and cov.complete == "total"
+
+
+def test_doi_search_reports_unrepresentable_europe_pmc_literal():
+    query = Query(doi="10.1002/a?b")
+    assert adapter().unexpressed(query)
+    with pytest.raises(QuarryError, match="literal"):
+        adapter().prepare(query)
+
+
 @pytest.mark.parametrize("phrase", ['a"b', 'a\\b', 'a*b', 'a?b', 'a\nb', 'a\tb', 'a\x00b', 'a\x7fb'])
 def test_shared_phrase_syntax_refuses_before_io(phrase):
     with pytest.raises(QuarryError) as caught:

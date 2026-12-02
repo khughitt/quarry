@@ -9,7 +9,7 @@ from quarry.catalog import Resource
 from quarry.errors import QuarryError
 from quarry.files import File
 from quarry.http import Client, UpstreamError
-from quarry.ids import Curie
+from quarry.ids import Curie, doi_key
 from quarry.query import Query
 from quarry.results import Coverage, Result
 
@@ -17,7 +17,6 @@ __all__ = ["make"]
 
 _CSL_JSON = "application/vnd.citationstyles.csl+json"
 _AGENCY_HOSTS = frozenset({"api.crossref.org", "data.crosscite.org"})
-_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 _SEARCH_REFUSAL = "doi has no search; use quarry show doi:<doi>"
 # Crossref's transform can retain its own type names alongside CSL names.
 _PUBLICATION_TYPES = frozenset({
@@ -107,8 +106,7 @@ class _DoiAdapter:
         except ValueError:
             raise UpstreamError(f"{curie}: DOI service returned malformed CSL JSON") from None
         returned = body.get("DOI") if isinstance(body, dict) else None
-        requested = curie.local.translate(_ASCII_LOWER)
-        if not isinstance(returned, str) or returned.translate(_ASCII_LOWER) != requested:
+        if not isinstance(returned, str) or doi_key(returned) != doi_key(curie.local):
             raise UpstreamError(f"{curie}: CSL JSON did not identify the requested DOI")
 
         publisher = _text(body.get("publisher"))

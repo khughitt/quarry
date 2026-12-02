@@ -122,6 +122,47 @@ def invoke(*args, env=None):
     return CliRunner().invoke(main, ["--json", *args], env=env, catch_exceptions=False)
 
 
+@pytest.mark.parametrize("doi, entry, base_id, record_id, legacy_version", [
+    ("10.48550/arXiv.2108.02624", ENTRY_MODERN, "2108.02624", "arxiv:2108.02624v2", None),
+    ("10.48550/ARXIV.ASTRO-PH/0601001", ENTRY_LEGACY, "astro-ph/0601001", "arxiv:astro-ph/0601001", "v1"),
+])
+def test_minted_doi_search_resolves_verified_arxiv_base(doi, entry, base_id, record_id, legacy_version):
+    client, seen, pending = mock_client([atom_feed([entry])])
+    with client:
+        cov, rows = adapter().search(client, Query(doi=doi))
+    assert not pending and len(seen) == 1
+    assert seen[0].url.scheme == "https"
+    assert seen[0].url.params["id_list"] == base_id and "search_query" not in seen[0].url.params
+    assert (cov.native, cov.match, cov.total, cov.returned, cov.complete) == (f"id_list={base_id}", "doi", 1, 1, "total")
+    assert [row.id for row in rows] == [record_id]
+    assert rows[0].domain_fields.get("core", {}).get("version") == legacy_version
+    if not legacy_version:
+        assert rows[0].xrefs == ("doi:10.1007/s11207-021-01929-8",)
+
+
+def test_minted_doi_search_accepts_a_complete_empty_arxiv_feed():
+    client, _, _ = mock_client([atom_feed([])])
+    with client:
+        cov, rows = adapter().search(client, Query(doi="10.48550/arxiv.2108.02624"))
+    assert rows == [] and cov.total == cov.returned == 0 and cov.complete == "total"
+
+
+def test_minted_doi_search_refuses_a_different_arxiv_identity():
+    client, _, _ = mock_client([atom_feed([ENTRY_CS])])
+    with client, pytest.raises(QuarryError) as caught:
+        adapter().search(client, Query(doi="10.48550/arxiv.2108.02624"))
+    assert caught.value.kind == "upstream_failed"
+
+
+@pytest.mark.parametrize("doi", ["10.1007/s11207-021-01929-8", "10.48550/arxiv.2108.02624v2"])
+def test_arxiv_doi_search_refuses_non_minted_doi_forms(doi):
+    query = Query(doi=doi)
+    assert adapter().unexpressed(query)
+    with pytest.raises(QuarryError) as caught:
+        adapter().prepare(query)
+    assert caught.value.kind == "unsupported_filter"
+
+
 def test_arxiv_category_atom_and_version():
     """Core contract: default cat:astro-ph.SR combined with literal phrases, separate submittedDate
     with URL-encoded brackets, Atom entry parsing separate from feed title, versioned & legacy IDs,

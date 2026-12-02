@@ -21,22 +21,26 @@ __all__ = ["FIXTURES_ROOT", "REPO", "main"]
 FIXTURES_ROOT = REPO / "tests" / "fixtures"
 
 
-def main(resource_id: str) -> None:
+def main(resource_id: str, scenario_names: tuple[str, ...] = ()) -> None:
     cat = catalog_mod.load()
     resource = cat.resources[resource_id]
     scenarios = importlib.import_module(f"tests.recordings.{resource_id.replace('-', '_')}").SCENARIOS
+    selected = dict.fromkeys(scenario_names or scenarios)
+    for name in selected:
+        if name not in scenarios:
+            raise SystemExit(f"{resource_id}: unknown scenario {name!r}")
     out = FIXTURES_ROOT / resource_id
     out.mkdir(parents=True, exist_ok=True)
     values = [os.environ[r.key_env] for r in resource.routes if r.key_env and os.environ.get(r.key_env)]
     recorder = RecordingTransport(secret_params(cat), values)
     adapter = base.make(resource)
     with Client(transport=recorder) as client:          # one client: one throttle across scenarios
-        for name, scenario in scenarios.items():
-            scenario(adapter, client)
+        for name in selected:
+            scenarios[name](adapter, client)
             taken = recorder.take()
             RecordingTransport.save(taken, out / f"{name}.json")
             print(f"recorded {resource_id}/{name}: {len(taken)} exchanges", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], tuple(sys.argv[2:]))

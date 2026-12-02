@@ -33,6 +33,9 @@ ABS_PREFIXES = ("http://arxiv.org/abs/", "https://arxiv.org/abs/")
 ERROR_PREFIXES = ("http://arxiv.org/api/errors", "https://arxiv.org/api/errors")
 LEGACY_VERSIONED = re.compile(r"^(.+/[0-9]{7})v([0-9]+)$")
 MODERN_VERSIONED = re.compile(r"^([0-9]{4}\.[0-9]{4,5})v([0-9]+)$")
+DOI_PREFIX = "10.48550/arxiv."
+DOI_BASE = re.compile(r"(?:[0-9]{4}\.[0-9]{4,5}|[a-z]+(?:-[a-z]+)?/[0-9]{7})")
+DOI_REFUSAL = "arXiv DOI lookup requires a minted DOI with an unversioned arXiv ID"
 
 
 def _clean_text(text: str | None) -> str:
@@ -194,6 +197,15 @@ def _matches_requested(curie: Curie, raw_local: str) -> bool:
     return False
 
 
+def _doi_id(doi: str, registry: Registry) -> Curie | None:
+    spelling = ids.doi_key(doi)
+    if spelling.startswith(DOI_PREFIX):
+        base_id = spelling.removeprefix(DOI_PREFIX)
+        if DOI_BASE.fullmatch(base_id):
+            return ids.parse(f"arxiv:{base_id}", registry)
+    return None
+
+
 class Arxiv:
     match = "expanded"
     filters = frozenset()
@@ -206,12 +218,33 @@ class Arxiv:
         self.registry = Registry.default()
 
     def unexpressed(self, query: Query) -> str | None:
+        if query.doi is not None and _doi_id(query.doi, self.registry) is None:
+            return DOI_REFUSAL
         return None
 
     def search(self, client: Client, query: Query) -> tuple[Coverage, list[Result]]:
         return self.prepare(query).execute(client)
 
     def prepare(self, query: Query) -> Prepared:
+        if query.doi is not None:
+            curie = _doi_id(query.doi, self.registry)
+            if curie is None:
+                raise QuarryError("unsupported_filter", DOI_REFUSAL)
+            native = f"id_list={curie.local}"
+
+            def lookup(client: Client) -> tuple[Coverage, list[Result]]:
+                url = self.route.url
+                if url.startswith("http://"):
+                    url = "https://" + url.removeprefix("http://")
+                try:
+                    rows = [self._lookup(client, curie, url)]
+                except QuarryError as error:
+                    if error.kind != "not_found":
+                        raise
+                    rows = []
+                return Coverage(self.resource.id, native, "doi", len(rows), len(rows), "total"), rows
+
+            return Prepared(native, lookup)
         q = compile_query(query)
         require_date = query.native is None and (query.since is not None or query.until is not None)
 
@@ -262,11 +295,11 @@ class Arxiv:
 
         return Prepared(q, execute)
 
-    def show(self, client: Client, curie: Curie) -> Result:
+    def _lookup(self, client: Client, curie: Curie, url: str) -> Result:
         resp = client.request(
             self.route,
             "GET",
-            self.route.url,
+            url,
             params={"id_list": curie.local, "start": "0", "max_results": "2"},
         )
         total, _, pairs = _parse_feed(resp.content, self.registry)
@@ -278,6 +311,9 @@ class Arxiv:
         if not _matches_requested(curie, raw_local):
             raise UpstreamError("arxiv lookup: returned identity does not match the request")
         return record
+
+    def show(self, client: Client, curie: Curie) -> Result:
+        return self._lookup(client, curie, self.route.url)
 
     def files(self, client: Client, curie: Curie) -> tuple[Result, list[File]]:
         return self.show(client, curie), []

@@ -7,12 +7,12 @@ from datetime import date
 
 from refs import Registry
 
-from quarry.adapters.base import NO_TIME, Prepared
+from quarry.adapters.base import NO_TIME, Prepared, doi_literal_refusal
 from quarry.catalog import Resource
 from quarry.errors import QuarryError
 from quarry.files import File
 from quarry.http import Client, UpstreamError
-from quarry.ids import Curie, parse
+from quarry.ids import Curie, doi_key, parse
 from quarry.query import Query
 from quarry.results import Coverage, Result, completeness, distinct
 
@@ -25,6 +25,10 @@ UNVERSIONED_PMC = re.compile(r"PMC[0-9]+")
 def compile_query(query: Query) -> str:
     if query.native is not None:
         return query.native
+    if query.doi is not None:
+        if reason := doi_literal_refusal(query.doi, "Europe PMC"):
+            raise QuarryError("unsupported_filter", reason)
+        return f'DOI:"{query.doi}"'
     for phrase in query.phrases:
         if any(c in '\\"*?' or ord(c) < 32 or 127 <= ord(c) < 160 for c in phrase):
             raise QuarryError("unsupported_filter", "Europe PMC cannot express this literal phrase; use --native")
@@ -120,6 +124,8 @@ class Europepmc:
         self.registry = Registry.default()
 
     def unexpressed(self, query: Query) -> str | None:
+        if query.doi is not None:
+            return doi_literal_refusal(query.doi, "Europe PMC")
         return None
 
     def search(self, client: Client, query: Query) -> tuple[Coverage, list[Result]]:
@@ -156,6 +162,10 @@ class Europepmc:
                 cursor = next_cursor
             rows = rows[:query.limit] if query.limit else rows
             complete = completeness(total=total, returned=len(rows), limit=query.limit, short_page=False)
+            if query.doi is not None:
+                wanted = f"doi:{doi_key(query.doi)}"
+                rows = [row for row in rows if any(doi_key(xref) == wanted for xref in row.xrefs)]
+                return Coverage(self.resource.id, q, "doi", len(rows), len(rows), complete), rows
             match = "native" if query.native is not None else self.match
             return Coverage(self.resource.id, q, match, total, len(rows), complete), rows
 

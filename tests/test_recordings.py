@@ -12,7 +12,8 @@ from tests.adapters.test_ena import BASE, ENA, synthetic
 from tests.recordings.ena import MYELOMA, show_first
 
 
-def test_recorder_saves_scenario_exchanges(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("selection", [(), ("empty",)])
+def test_recorder_saves_scenario_exchanges(tmp_path, monkeypatch, capsys, selection):
     monkeypatch.setattr(recordings, "FIXTURES_ROOT", tmp_path / "fixtures")
     monkeypatch.setattr(recordings, "Client", lambda transport: replay_client(transport))
     monkeypatch.setattr("quarry.testing.httpx.HTTPTransport", lambda: ReplayTransport([
@@ -21,13 +22,26 @@ def test_recorder_saves_scenario_exchanges(tmp_path, monkeypatch, capsys):
         exchange("GET", f"{BASE}/search", {"result": "study", "query": 'study_title="x"',
                  "fields": ENA_FIELDS, "format": "json", "limit": 0}, body=""),
     ]))
-    monkeypatch.setattr(recordings, "importlib", SimpleNamespace(import_module=lambda name: SimpleNamespace(
-        SCENARIOS={"empty": lambda adapter, client: adapter.search(client, NATIVE_QUERY)})))
+    scenarios = {"empty": lambda adapter, client: adapter.search(client, NATIVE_QUERY)}
+    if selection:
+        scenarios["other"] = lambda *_: pytest.fail("unselected recording ran")
+    monkeypatch.setattr(recordings, "importlib", SimpleNamespace(import_module=lambda name: SimpleNamespace(SCENARIOS=scenarios)))
     monkeypatch.setattr(recordings.base, "make", lambda resource: ENA)
-    recordings.main("ena")
+    if selection:
+        recordings.main("ena", selection)
+    else:
+        recordings.main("ena")
     saved = json.loads((tmp_path / "fixtures" / "ena" / "empty.json").read_text())
     assert len(saved) == 2 and saved[0]["response"]["body"] == "count\n0\n"
     assert capsys.readouterr().err == "recorded ena/empty: 2 exchanges\n"
+
+
+def test_recorder_refuses_an_unknown_scenario_before_transport_or_writes(tmp_path, monkeypatch):
+    monkeypatch.setattr(recordings, "FIXTURES_ROOT", tmp_path / "fixtures")
+    monkeypatch.setattr(recordings, "Client", lambda **_: pytest.fail("recorder opened a transport"))
+    with pytest.raises(SystemExit, match="unknown scenario"):
+        recordings.main("ena", ("unknown",))
+    assert not (tmp_path / "fixtures").exists()
 
 
 def test_empty_show_first_fails_clearly():

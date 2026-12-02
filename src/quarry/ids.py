@@ -19,10 +19,11 @@ from quarry.catalog import Catalog, Finding
 from quarry.errors import QuarryError
 
 __all__ = ["Collision", "Curie", "LocalScheme", "Registry", "Scheme", "check_ids", "collisions",
-           "local_schemes", "normalize", "parse", "registry_for", "resolve"]
+           "doi_key", "local_schemes", "normalize", "parse", "parse_doi", "registry_for", "resolve"]
 
 # refs words these two refusals for any caller; quarry points at its own command.
 _BARE_ACCESSION = "`quarry id normalize` takes a bare accession"
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
 def _quarry_error(error: RefsError, text: str) -> QuarryError:
@@ -93,6 +94,19 @@ def parse(text: str, registry: Registry) -> Curie:
         return refs.ids.parse(text, registry)
     except RefsError as error:
         raise _quarry_error(error, text) from error
+
+
+def parse_doi(text: str, registry: Registry) -> Curie:
+    """Parse a DOI name or doi: CURIE, keeping the local spelling."""
+    local = text[4:] if doi_key(text[:4]) == "doi:" else text
+    if not local.startswith("10.") or not local.partition("/")[2]:
+        raise QuarryError("malformed", f"{text!r} is not a DOI name or doi: CURIE")
+    return parse(f"doi:{local}", registry)
+
+
+def doi_key(text: str) -> str:
+    """The DOI comparison key: fold ASCII letters and preserve all other characters."""
+    return text.translate(_ASCII_LOWER)
 
 
 def check_ids(texts: Iterable[str], registry: Registry) -> list[Finding]:

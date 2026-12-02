@@ -103,6 +103,44 @@ def esummary(records):
                     body=json.dumps({"result": {"uids": [r["uid"] for r in records], **{r["uid"]: r for r in records}}}))
 
 
+@pytest.mark.parametrize("requested, articleids, expected", [
+    ("10.1002/RMV.2424", [{"idtype": "doi", "value": "10.1002/rmv.2424"}], ["pubmed:36708022"]),
+    ("10.1002/rmv-2424", [{"idtype": "doi", "value": "10.1002/rmv.2424"}], []),
+    ("10.1002/rmv.2424", [{"idtype": "pii", "value": "10.1002/rmv.2424"}], []),
+    ("10.1002/rmv.2424", [], []),
+])
+def test_doi_search_checks_typed_summary_identifiers(requested, articleids, expected):
+    summary = {**SUMMARY, "uid": "36708022", "articleids": articleids}
+    transport = ReplayTransport([esearch(f'"{requested}"[aid]', 1, ["36708022"]), esummary([summary])])
+    with replay_client(transport) as client:
+        cov, rows = PUBMED.search(client, Query(doi=requested))
+    assert transport.pending == []
+    assert [row.id for row in rows] == expected
+    assert (cov.match, cov.total, cov.returned, cov.complete) == ("doi", len(expected), len(expected), "total")
+    if expected:
+        assert rows[0].xrefs == ("doi:10.1002/rmv.2424",)
+
+
+def test_doi_search_rejects_summary_for_a_different_pmid():
+    query = Query(doi="10.1002/rmv.2424")
+    record = {**SUMMARY, "uid": "123",
+              "articleids": [{"idtype": "doi", "value": "10.1002/rmv.2424"}]}
+    summary = exchange("POST", f"{EU}/esummary.fcgi", form={"db": "pubmed", "retmode": "json", "id": "36708022"},
+                       body=json.dumps({"result": {"uids": ["36708022"], "36708022": record}}))
+    transport = ReplayTransport([esearch('"10.1002/rmv.2424"[aid]', 1, ["36708022"]), summary])
+    with replay_client(transport) as client, pytest.raises(QuarryError) as caught:
+        PUBMED.search(client, query)
+    assert caught.value.kind == "upstream_failed"
+
+
+@pytest.mark.parametrize("local", ['10.1002/a"b', '10.1002/a*b'])
+def test_doi_search_reports_unrepresentable_pubmed_literal(local):
+    query = Query(doi=local)
+    assert PUBMED.unexpressed(query)
+    with pytest.raises(QuarryError, match="literal"):
+        PUBMED.prepare(query)
+
+
 def test_synthetic_search_rows_are_publications_with_doi_and_pmc_xrefs():
     q = pubmed.compile_query(Query(phrases=("x",)))
     versioned = {**SUMMARY, "uid": "38195713", "articleids": [{"idtype": "pubmed", "value": "38195713"}, {"idtype": "pmc", "value": "PMC3257301.1"}]}

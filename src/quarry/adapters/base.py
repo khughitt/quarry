@@ -14,6 +14,8 @@ from quarry.ids import Curie
 from quarry.query import Query
 from quarry.results import Coverage, Result
 
+__all__ = ["Adapter", "NO_TIME", "Prepared", "doi_literal_refusal", "make"]
+
 NO_TIME: Mapping[str, str] = MappingProxyType({})   # time_relations of an adapter that carries no time filter
 
 
@@ -54,3 +56,9 @@ class Adapter(Protocol):
 
 def make(resource: Resource) -> Adapter:
     return importlib.import_module(resource.adapter).make(resource)
+
+
+def doi_literal_refusal(doi: str, provider: str) -> str | None:
+    if any(c in '\\"*?' or ord(c) < 32 or 127 <= ord(c) < 160 for c in doi):
+        return f"{provider} cannot express this DOI as a literal query"
+    return None

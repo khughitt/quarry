@@ -4,6 +4,7 @@ from datetime import date
 from quarry.errors import QuarryError
 from quarry.ids import Curie
 from quarry.query import Query
+from tests.recordings.common import doi_search
 
 SMOLDERING = Query(phrases=("smoldering myeloma",), since=date(2024, 1, 1), until=date(2024, 3, 31))
 MISSING = "999999999"          # far above any PubMed uid issued so far (about 41 million in 2026)
@@ -78,4 +79,7 @@ SCENARIOS = {
     "files-manuscript-non-oa": files_manuscript_non_oa,
     "files-no-pmc": files_no_pmc,
     "files-missing": files_missing,
+    "doi-uppercase": lambda adapter, client: doi_search(adapter, client, "10.1002/RMV.2424", ["pubmed:36708022"]),
+    "doi-near-miss": lambda adapter, client: doi_search(adapter, client, "10.1002/rmv-2424", []),
+    "doi-unregistered": lambda adapter, client: doi_search(adapter, client, "10.1002/quarry-1fe475-unregistered-control", []),
 }

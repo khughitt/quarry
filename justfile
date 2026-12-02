@@ -195,8 +195,8 @@ hook-pre-push-fast:
     just test-fast
 
 # Refresh one resource's recorded exchanges against the live service.
-record resource:
-    {{tt}} record -- uv run python scripts/record.py {{resource}}
+record resource *scenarios:
+    {{tt}} record -- uv run python scripts/record.py "$@"
 
 # Probe every catalog route with its smallest real request and report each one. Contacts
 # the live services; opt-in, never part of `test`.

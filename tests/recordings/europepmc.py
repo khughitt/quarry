@@ -5,6 +5,7 @@ from quarry.adapters import europepmc
 from quarry.errors import QuarryError
 from quarry.ids import Curie
 from quarry.query import Query
+from tests.recordings.common import doi_search
 
 OA = Curie("europepmc", "MED/22253597")
 # Technical software-foundation article and scientific-software CI preprint, selected by metadata.
@@ -81,3 +82,10 @@ def files_non_oa(adapter, client):
 SCENARIOS = {"search-technical": search_technical, "search-pages": search_pages, "show-oa": show_oa,
              "show-non-oa": show_non_oa, "show-preprint": show_preprint, "show-missing": show_missing,
              "files-oa": files_oa, "files-non-oa": files_non_oa}
+
+SCENARIOS.update({
+    "doi-uppercase": lambda adapter, client: doi_search(adapter, client, "10.1002/RMV.2424", ["europepmc:MED/36708022"]),
+    "doi-lowercase": lambda adapter, client: doi_search(adapter, client, "10.1002/rmv.2424", ["europepmc:MED/36708022"]),
+    "doi-near-miss": lambda adapter, client: doi_search(adapter, client, "10.1002/rmv-2424", []),
+    "doi-unregistered": lambda adapter, client: doi_search(adapter, client, "10.1002/quarry-1fe475-unregistered-control", []),
+})

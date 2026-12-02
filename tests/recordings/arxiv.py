@@ -60,10 +60,19 @@ def show_missing(adapter, client):
     raise ValueError("arXiv missing control now exists; select a new unused id")
 
 
+def doi_minted(adapter, client):
+    cov, rows = adapter.search(client, Query(doi="10.48550/arXiv.2108.02624"))
+    assert cov.complete == "total" and len(rows) == 1
+    assert rows[0].id.startswith("arxiv:2108.02624v")
+    assert "doi:10.1007/s11207-021-01929-8" in rows[0].xrefs
+    return cov, rows
+
+
 SCENARIOS = {
     "search-aia": search_aia,
     "search-native-cat": search_native_cat,
     "show-versioned": show_versioned,
     "show-legacy": show_legacy,
     "show-missing": show_missing,
+    "doi-minted": doi_minted,
 }
