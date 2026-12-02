@@ -1,5 +1,6 @@
 """search and show over fake adapters, through the CLI in-process."""
 import json
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -8,6 +9,8 @@ from quarry import context
 from quarry.adapters.base import Prepared
 from quarry.cli import main
 from quarry.errors import QuarryError
+from quarry.testing import ReplayTransport, exchange, replay_client
+from tests.adapters.test_arxiv import ENTRY_MODERN, atom_feed
 from tests.fixtures.fake_adapter import Fake
 
 FAKE = """
@@ -42,6 +45,130 @@ def catalog(make_catalog):
 
 def invoke(*args):
     return CliRunner().invoke(main, ["--json", *args], catch_exceptions=False)
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+DOI = "10.1002/RMV.2424"
+PMID = "36708022"
+PUBMED_SUMMARY = {"uid": PMID, "title": "Review", "articleids": [{"idtype": "doi", "value": "10.1002/rmv.2424"}]}
+PMC_ROW = {"id": PMID, "source": "MED", "pmid": PMID, "doi": "10.1002/rmv.2424", "title": "Review"}
+PMC_SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+
+
+def doi_transport(monkeypatch, *europe_pmc_exchanges):
+    transport = ReplayTransport.from_files([FIXTURES / "pubmed/doi-uppercase.json"])
+    transport.pending.extend(europe_pmc_exchanges)
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(transport))
+    return transport
+
+
+def pmc_doi_page(records, *, total=1, cursor="*", next_cursor=None):
+    response = {"hitCount": total, "resultList": {"result": records}}
+    if next_cursor is not None:
+        response["nextCursorMark"] = next_cursor
+    return exchange("GET", PMC_SEARCH, {"query": f'DOI:"{DOI}"', "format": "json", "resultType": "lite",
+                                       "cursorMark": cursor, "pageSize": 100, "synonym": "false"},
+                    body=json.dumps(response))
+
+
+@pytest.mark.parametrize("domain", ["core", "biology", "heliophysics"])
+def test_doi_search_uses_literature_indexes_in_every_domain(monkeypatch, domain):
+    transport = doi_transport(monkeypatch, pmc_doi_page([PMC_ROW]))
+    out = invoke("search", "--domain", domain, "--doi", f"DOI:{DOI}")
+    assert out.exit_code == 0, out.stderr
+    report = json.loads(out.stdout)
+    assert report["domain"] == domain and transport.pending == []
+    assert [row["resource"] for row in report["coverage"]] == ["pubmed", "europepmc", "arxiv"]
+    assert [row["match"] for row in report["coverage"]] == ["doi", "doi", "doi"]
+    assert [row["complete"] for row in report["coverage"]] == ["total", "total", "skipped"]
+    assert "minted DOI" in report["coverage"][2]["reason"]
+    assert {row["id"] for row in report["results"]} == {"pubmed:36708022", "europepmc:MED/36708022"}
+
+
+def test_doi_search_respects_explicit_index_order_and_show_identity(monkeypatch):
+    pubmed_show = exchange("GET", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+                           {"db": "pubmed", "retmode": "json", "id": PMID},
+                           body=json.dumps({"result": {PMID: PUBMED_SUMMARY}}))
+    pmc_show = exchange("GET", PMC_SEARCH, {"query": f"EXT_ID:{PMID} AND SRC:MED", "format": "json",
+                                          "resultType": "core", "pageSize": 2, "cursorMark": "*", "synonym": "false"},
+                        body=json.dumps({"hitCount": 1, "resultList": {"result": [PMC_ROW]}}))
+    transport = doi_transport(monkeypatch, pmc_doi_page([PMC_ROW]), pubmed_show, pmc_show)
+    out = invoke("search", "--doi", DOI, "--in", "europepmc", "--in", "pubmed", "--in", "europepmc")
+    assert out.exit_code == 0, out.stderr
+    report = json.loads(out.stdout)
+    assert [row["resource"] for row in report["coverage"]] == ["europepmc", "pubmed"]
+    for row in report["results"]:
+        shown = invoke("show", row["id"])
+        assert shown.exit_code == 0, shown.stderr
+        assert json.loads(shown.stdout)["id"] == row["id"]
+    assert transport.pending == []
+
+
+@pytest.mark.parametrize("flags, exit_code", [((), 1), (("--allow-partial",), 0)])
+def test_doi_search_distinguishes_late_provider_failure(monkeypatch, flags, exit_code):
+    transport = doi_transport(monkeypatch, pmc_doi_page([PMC_ROW], total=2, next_cursor="next"),
+                              pmc_doi_page([{**PMC_ROW, "doi": 7}], total=2, cursor="next"))
+    out = invoke("search", "--doi", DOI, *flags)
+    assert out.exit_code == exit_code and transport.pending == []
+    if exit_code:
+        assert out.stdout == "" and json.loads(out.stderr)["error"]["kind"] == "upstream_failed"
+    else:
+        report = json.loads(out.stdout)
+        assert [row["id"] for row in report["results"]] == ["pubmed:36708022"]
+        failure = report["coverage"][1]
+        assert failure["complete"] == "failed" and failure["returned"] == 0
+        assert failure["match"] == "doi" and failure["total"] is None and failure["native"] == f'DOI:"{DOI}"'
+        assert failure["error"]["kind"] == "upstream_failed"
+        assert any("europepmc failed" in warning for warning in report["warnings"])
+
+
+def test_doi_search_keeps_arxiv_journal_link_separate(monkeypatch):
+    transport = ReplayTransport([exchange("GET", "https://export.arxiv.org/api/query",
+                                          {"id_list": "2108.02624", "start": "0", "max_results": "2"},
+                                          body=atom_feed([ENTRY_MODERN]), content_type="application/atom+xml")])
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(transport))
+    out = invoke("search", "--doi", "10.48550/arXiv.2108.02624", "--in", "arxiv")
+    assert out.exit_code == 0, out.stderr
+    report = json.loads(out.stdout)
+    assert report["coverage"][0]["native"] == "id_list=2108.02624"
+    assert [(r["id"], r["xrefs"]) for r in report["results"]] == [
+        ("arxiv:2108.02624v2", ["doi:10.1007/s11207-021-01929-8"]),
+    ]
+    assert transport.pending == []
+
+
+@pytest.mark.parametrize("value, extra, kind", [
+    ("https://doi.org/10.1002/rmv.2424", (), "malformed"),
+    (DOI, ("--in", "pubmed", "--in", "arxiv", "--allow-partial"), "unsupported_filter"),
+    (DOI, ("--in", "pubmed", "--in", "figshare"), "unsupported_filter"),
+    ("10.1002/a*b", (), "unsupported_filter"),
+])
+def test_doi_search_refusals_never_request_transport(monkeypatch, value, extra, kind):
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(ReplayTransport([])))
+    out = invoke("search", "--doi", value, *extra)
+    assert out.exit_code == 1 and json.loads(out.stderr)["error"]["kind"] == kind
+
+
+@pytest.mark.parametrize("extra", [
+    (f"--doi={DOI}",), ("--doi", DOI), ("a phrase",), ("--native", "x"),
+    ("--exact",), ("-n", "1"), ("--since", "2020-01-01"),
+    ("--until", "2020-01-01"), ("--organism", "human"),
+    ("--during", "2020-01-01/2020-01-02"), ("--at", "2020-01-01T00:00Z"),
+    ("--instrument", "aia"), ("--observatory", "sdo"), ("--measurement", "radiance"),
+])
+def test_doi_search_rejects_other_query_inputs_and_repetition(monkeypatch, extra):
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(ReplayTransport([])))
+    out = invoke("search", "--doi", DOI, *extra)
+    assert out.exit_code == 2 and "--doi" in out.stderr and "No such option" not in out.stderr
+
+
+def test_doi_like_tokens_are_preserved_as_other_search_values(catalog):
+    native = invoke("search", "--domain", "biology", "--in", "alpha", "--native", "--doi")
+    assert native.exit_code == 0, native.stderr
+    assert json.loads(native.stdout)["coverage"][0]["native"] == "--doi"
+    after_terminator = invoke("search", "--domain", "biology", "--in", "alpha", "--", "--doi", "--doi")
+    assert after_terminator.exit_code == 0, after_terminator.stderr
+    assert json.loads(after_terminator.stdout)["coverage"][0]["native"] == "--doi OR --doi"
 
 
 def test_search_covers_the_domain_default_set(catalog):

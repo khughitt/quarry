@@ -46,6 +46,7 @@ uv run quarry search --domain biology --in geo --organism ncbitaxon:9606 --since
 uv run quarry search --domain heliophysics --during 2025-01-15T00:00:00Z/2025-01-15T00:00:16Z
 uv run quarry search --domain heliophysics --in helioviewer --at 2025-01-15T00:00:00Z --instrument "AIA 335"
 uv run quarry search --in pubmed --native 'myeloma[Title]' -n 5 --json
+uv run quarry search --doi 10.1002/rmv.2424 --json --allow-partial
 ```
 
 Each positional argument is a phrase. Phrases combine with OR, and filters
@@ -63,18 +64,28 @@ Inspect each coverage row before trusting a count.
 
 | `complete` | Interpretation |
 | --- | --- |
-| `total` | Returned rows equal the resource's reported total. |
+| `total` | The resource's listing is complete. DOI search counts verified results. |
 | `short-page` | No exact total was available and paging ended on a short page. |
 | `limited` | The requested `-n` bound stopped the listing. |
 | `skipped` | A default-set resource could not express this query. Read `reason`. |
 | `failed` | `--allow-partial` retained another resource's results after this resource failed. |
 
-Coverage `match` is exact, expanded, native, or none when the search had no
-phrases. A default-set resource that
+Coverage `match` is exact, expanded, native, doi, or none for a search with
+only filters. A default-set resource that
 cannot express a filter or matching mode is skipped with a warning. Naming
 that resource explicitly with `--in` causes refusal. Nothing left to search,
 duplicate paged IDs and incomplete listings fail. `--allow-partial` applies
 to record search, recording resource failures in coverage and warnings.
+
+`--doi` accepts one DOI name or `doi:` CURIE. It searches PubMed, Europe
+PMC and applicable arXiv records in that order across all domains.
+Repeated `--in` selects resources in the supplied order. The lookup uses
+provider evidence to verify DOI identity under ASCII case folding and
+preserves the index IDs. Give `--doi` without phrases, `--native`,
+`--exact`, `-n`, date bounds or domain filters. For this mode, completed
+coverage counts verified records after candidate checking. Read skips
+and failures before interpreting an empty result. See the
+[literature guide](literature.md#look-up-a-known-doi-in-literature-indexes).
 
 `--during START/END` and `--at INSTANT` bound observation time, where
 `--since` and `--until` bound release date. They are filters of a domain that

@@ -34,6 +34,27 @@ dotted registrant codes such as `10.1000.10` before lookup.
 | `rate_limited` | The service returned HTTP 429 and the shared retry policy could not complete the lookup. |
 | `upstream_failed` | The request failed, or the CSL JSON was malformed or failed DOI verification. |
 
+## Look up a known DOI in literature indexes
+
+```sh
+uv run quarry search --doi 10.1002/rmv.2424 --json --allow-partial
+uv run quarry search --doi doi:10.48550/arXiv.2108.02624 --in arxiv --json
+```
+
+DOI search checks PubMed's typed DOI identifiers and the Europe PMC
+DOI field, comparing ASCII letters case-insensitively and preserving
+punctuation. Matching records keep their provider IDs and DOI spelling.
+Use a returned ID with `show` to obtain fuller metadata.
+
+The arXiv route applies to minted `10.48550/arXiv.<id>` DOIs with an
+unversioned arXiv ID. It verifies the returned base ID and preserves the
+reported version. A journal DOI in the arXiv cross-references describes
+the related publication. DOI registration metadata uses `show doi:<DOI>`.
+
+Read `coverage` to see which indexes completed, were skipped, or failed
+under `--allow-partial`. A completed row with zero verified results
+describes that index's response. A gap may leave other records undiscovered.
+
 ## Find a publication and select a representation
 
 ```sh
@@ -46,7 +67,7 @@ uv run quarry files pubmed:29401521 --file "*.xml" --acquisition
 uv run quarry files pubmed:29401521 --file "*.bioc.json" --acquisition
 ```
 
-PubMed and Europe PMC stay outside default search sets. Europe PMC searches
+Ordinary publication phrase searches name their index with `--in`. Europe PMC searches
 the whole index and preserves source/id pairs as its primary IDs, so search
 results round-trip through that reporter. Mapped source identifiers remain
 cross-references.

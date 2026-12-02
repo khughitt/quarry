@@ -80,9 +80,9 @@ The report contains `domain` (selected domain ID), `results` (record array),
 | --- | --- |
 | `resource` | Selected resource ID string. |
 | `native` | Sent provider query string, or null when query preparation failed before it was built. Absent on a skipped row. |
-| `match` | exact, expanded, native, or none when the search had no phrases. |
+| `match` | exact, expanded, native, doi, or none for a search with only filters. |
 | `time` | overlap, start or nearest: how records met `--during` or `--at`. Present only when the search carried one; absent on a skipped row. |
-| `total` | Integer reported total, or null when unknown. Absent on a skipped row. |
+| `total` | Provider-reported total, verified DOI count, or null when unknown. Absent on a skipped row. |
 | `returned` | Integer count. Zero on failure. Absent on a skipped row. |
 | `complete` | total, short-page, limited, failed or skipped. |
 | `error` | Present on failure as an object with string `kind` and `detail`. |
@@ -94,6 +94,13 @@ occur with `--allow-partial`, retain a nullable native query and total,
 and carry returned 0. Duplicate IDs or a listing that cannot establish
 completeness cause `incomplete_listing`. A caller-specified limit can produce
 limited coverage. Provider warnings are gathered at report level.
+
+DOI lookup coverage uses `match: "doi"`, including skipped and failed
+rows. `native` exposes the provider candidate query or arXiv's
+`id_list=<id>`. With `complete: "total"`, both `total` and `returned`
+count verified records after the provider's candidates were checked to
+exhaustion. Both are zero when the complete listing provides no verified
+record. The report describes coverage of the selected indexes.
 
 ## File listing
 

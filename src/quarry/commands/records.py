@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import click
@@ -54,6 +55,7 @@ def _pretty_search(report: dict) -> str:
 @click.option("--measurement", help="SPASE measurement type, where a domain declares it.")
 @click.option("--exact", is_flag=True, help="Require exact phrase matching from every resource searched.")
 @click.option("--native", help="One resource's own query, sent unchanged; needs exactly one --in.")
+@click.option("--doi", help="Find verified literature records for one DOI name or doi: CURIE.")
 @click.option("--allow-partial", is_flag=True, help="Report a failed resource in coverage instead of failing.")
 @click.option("--since", type=WHEN, help="Records released on or after this date (YYYY-MM-DD, <n>d, <n>w).")
 @click.option("--until", type=WHEN, help="Records released on or before this date.")
@@ -61,9 +63,9 @@ def _pretty_search(report: dict) -> str:
 @click.pass_context
 @reports_errors
 def search_command(ctx, phrases, in_, domain, organism, during, at, instrument, observatory, measurement,
-                   exact, native, allow_partial, since, until, limit):
+                   exact, native, doi, allow_partial, since, until, limit):
     """Search records across data-holding resources."""
-    if native is not None and len(in_) != 1:
+    if native is not None and doi is None and len(in_) != 1:
         raise click.UsageError("--native needs exactly one --in", ctx)
     filters = {name: value for name, value in (
         ("organism", organism),
@@ -73,15 +75,18 @@ def search_command(ctx, phrases, in_, domain, organism, during, at, instrument, 
     ) if value is not None}
     try:
         query = Query(phrases=tuple(phrases), filters=filters, since=since,
-                      until=until, limit=limit, exact=exact, native=native, during=during, at=at)
+                      until=until, limit=limit, exact=exact, native=native, during=during, at=at, doi=doi)
     except ValueError as error:
         raise click.UsageError(str(error), ctx) from None
     env = context.open_env()
     chosen = resolve_domain(domain, os.environ, state(ctx).config, Path.cwd(), env.catalog)
+    if query.doi is not None:
+        query = replace(query, doi=idmod.parse_doi(query.doi, env.registry).local)
     for name in sorted(query.filter_names()):
         if name not in env.catalog.domain_filters(chosen):
             raise QuarryError("unsupported_filter", f"--{name} is not a filter of the {chosen} domain")
-    resource_ids = list(dict.fromkeys(in_)) or env.catalog.search_set(chosen)
+    default_resources = search_mod.DOI_SEARCH_RESOURCES if query.doi is not None else env.catalog.search_set(chosen)
+    resource_ids = list(dict.fromkeys(in_)) if in_ else list(default_resources)
     if not resource_ids:
         raise QuarryError("nothing_to_search", f"the {chosen} domain searches nothing by default; name resources with --in")
     with context.make_client(state(ctx).trace) as client:

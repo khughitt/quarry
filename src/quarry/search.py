@@ -11,13 +11,16 @@ from quarry.http import Client
 from quarry.query import Query
 from quarry.results import Coverage
 
-__all__ = ["PHRASES", "TIME_RELATIONS", "run"]
+__all__ = ["DOI_SEARCH_RESOURCES", "PHRASES", "TIME_RELATIONS", "run"]
 
+DOI_SEARCH_RESOURCES = ("pubmed", "europepmc", "arxiv")
 PHRASES = ("required", "optional", "none")
 TIME_RELATIONS = {"during": ("overlap", "start"), "at": ("nearest",)}
 
 
 def _match(adapter, query: Query) -> str:
+    if query.doi is not None:
+        return "doi"
     if query.native is not None:
         return "native"
     return adapter.match if query.phrases else "none"
@@ -51,6 +54,10 @@ def _check_declarations(adapter) -> None:
 def _unexpressed(adapter, query: Query) -> str | None:
     """Why the adapter cannot carry the query's filters, phrases or matching mode, or None when it can."""
     rid = adapter.resource.id
+    if query.doi is not None:
+        if rid not in DOI_SEARCH_RESOURCES:
+            return f"{rid} does not support DOI lookup"
+        return adapter.unexpressed(query)
     missing = query.filter_names() - adapter.filters - set(adapter.time_relations)
     if missing:
         return f"{rid} cannot filter by {', '.join(sorted(missing))}"
@@ -69,8 +76,7 @@ def _unexpressed(adapter, query: Query) -> str | None:
 
 def run(*, catalog: Catalog, client: Client, query: Query, resource_ids: list[str], domain: str,
         allow_partial: bool, from_defaults: bool, make=base.make) -> dict:
-    """Search each resource in order. When the set came from a domain's search_default, a resource
-    that cannot express the query is skipped with a coverage row; one named with --in is refused."""
+    """Search resources in order. Skip inapplicable defaults and refuse inapplicable explicit resources."""
     planned: list[Coverage | base.Adapter] = []          # in search-set order: a skip row or an adapter to run
     for rid in resource_ids:
         resource = catalog.resources.get(rid)

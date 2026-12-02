@@ -1790,6 +1790,7 @@ options = [
   { names = ["--measurement"], value = "string" },
   { names = ["--exact"], value = "none" },
   { names = ["--native"], value = "string" },
+  { names = ["--doi"], value = "string" },
   { names = ["--allow-partial"], value = "none" },
   { shared = "since", role = "bound", value = "when" },
   { shared = "until", role = "bound", value = "when" },

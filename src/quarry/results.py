@@ -37,7 +37,7 @@ class Result:
 class Coverage:
     resource: str
     native: str | None
-    match: str                          # exact | expanded | native (sent as written, not compiled) | none (no phrases)
+    match: str                          # exact | expanded | native | doi | none (no phrases)
     total: int | None
     returned: int
     complete: str                       # total | short-page | limited | failed | skipped

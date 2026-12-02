@@ -28,6 +28,7 @@ def hoist_globals(args: list[str]) -> list[str]:
     options: nothing after it moves. Local option values remain with their options."""
     command: click.Command = main
     front, rest, i = [], [], 0
+    seen_doi = False
     while i < len(args):
         word = args[i]
         if word == "--":
@@ -41,6 +42,10 @@ def hoist_globals(args: list[str]) -> list[str]:
             i += 1
         else:
             rest.append(word)
+            if command is search_command and word.partition("=")[0] == "--doi":
+                if seen_doi:
+                    raise click.UsageError("--doi can be given only once")
+                seen_doi = True
             option = next((p for p in command.params if isinstance(p, click.Option)
                            and word in p.opts and not p.is_flag and not p.count), None)
             if option is not None:
@@ -59,8 +64,8 @@ class Cli(click.Group):
     def main(self, args=None, **kwargs):
         kwargs.setdefault("prog_name", "quarry")
         kwargs.pop("standalone_mode", None)
-        args = hoist_globals(list(sys.argv[1:] if args is None else args))
         try:
+            args = hoist_globals(list(sys.argv[1:] if args is None else args))
             rv = super().main(args, standalone_mode=False, **kwargs)
         except click.UsageError as error:
             prog = error.ctx.command_path if error.ctx else kwargs["prog_name"]
