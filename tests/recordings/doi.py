@@ -10,6 +10,7 @@ UNREGISTERED = Curie("doi", "10.1002/quarry-1fe475-unregistered-control")
 def show_crossref(adapter, client):
     record = adapter.show(client, CROSSREF)
     assert record.id == str(CROSSREF) and record.date == "2023-01-27"
+    assert record.kind == "publication"
     assert record.title and record.summary and record.domain_fields["core"]["publisher"]
     return record
 
@@ -17,6 +18,7 @@ def show_crossref(adapter, client):
 def show_datacite(adapter, client):
     record = adapter.show(client, DATACITE)
     assert record.id == str(DATACITE) and record.date == "2026-07-27"
+    assert record.kind == "dataset"
     assert record.title and record.domain_fields["core"]["publisher"]
     return record
 

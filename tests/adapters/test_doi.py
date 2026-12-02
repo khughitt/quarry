@@ -34,7 +34,8 @@ def test_show_preserves_doi_punctuation_and_only_emits_bibliographic_fields(monk
             return httpx.Response(302, headers={"Location": CROSSREF})
         assert str(request.url) == CROSSREF
         return httpx.Response(200, headers={"Content-Type": f"{MEDIA}; charset=utf-8"}, json={
-            "DOI": "10.1000/aB/C?D#E", "title": "Metadata title", "container-title": "Test journal",
+            "DOI": "10.1000/aB/C?D#E", "type": "journal-article", "title": "Metadata title",
+            "container-title": "Test journal",
             "publisher": "Test publisher", "issued": {"date-parts": [[2020, 2]]},
             "abstract": "Abstract must stay out of the result.",
         })
@@ -52,6 +53,7 @@ def test_show_preserves_doi_punctuation_and_only_emits_bibliographic_fields(monk
 @pytest.mark.parametrize(("status", "content_type", "body", "kind"), [
     (404, "text/html", "<html>DOI not found</html>", "not_found"),
     (204, MEDIA, "", "metadata_unavailable"),
+    (406, "text/plain", "Not acceptable", "metadata_unavailable"),
     (200, "application/json", '{"DOI":"10.1000/Ab/c?d#e"}', "metadata_unavailable"),
     (200, MEDIA, "invalid JSON", "upstream_failed"),
     (200, MEDIA, "[]", "upstream_failed"),
@@ -142,3 +144,14 @@ def test_malformed_redirect_is_an_upstream_failure(monkeypatch, headers):
     out = invoke("show", f"doi:{DOI}")
     assert out.exit_code == 1
     assert json.loads(out.stderr)["error"]["kind"] == "upstream_failed"
+
+
+@pytest.mark.parametrize("csl_type", ["software", "graphic", "future-type"])
+def test_nonpublication_dois_emit_record_kind(monkeypatch, csl_type):
+    install_transport(monkeypatch, lambda request: httpx.Response(
+        200, headers={"Content-Type": MEDIA},
+        json={"DOI": DOI, "title": "Registered work", "type": csl_type},
+    ))
+    out = invoke("show", f"doi:{DOI}")
+    assert out.exit_code == 0, out.stderr
+    assert json.loads(out.stdout)["kind"] == "record"

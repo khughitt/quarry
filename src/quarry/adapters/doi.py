@@ -21,6 +21,16 @@ _AGENCY_HOSTS = frozenset({"api.crossref.org", "data.crosscite.org"})
 _ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 _LOOKUP = Lock()
 _SEARCH_REFUSAL = "doi has no search; use quarry show doi:<doi>"
+# Crossref's transform can retain its own type names alongside CSL names.
+_PUBLICATION_TYPES = frozenset({
+    "article", "article-journal", "article-magazine", "article-newspaper", "book", "book-chapter",
+    "book-part", "book-section", "book-series", "book-set", "chapter", "dissertation", "edited-book",
+    "entry-dictionary", "entry-encyclopedia", "journal", "journal-article", "journal-issue",
+    "journal-volume", "monograph", "pamphlet", "paper-conference", "peer-review", "periodical",
+    "posted-content", "proceedings", "proceedings-article", "proceedings-series", "reference-book",
+    "reference-entry", "report", "report-component", "report-series", "review", "review-book",
+    "standard", "thesis",
+})
 
 
 def _check_redirect(target: httpx.URL) -> None:
@@ -30,6 +40,13 @@ def _check_redirect(target: httpx.URL) -> None:
 
 def _text(value: object) -> str | None:
     return (value.strip() or None) if isinstance(value, str) else None
+
+
+def _kind(value: object) -> str:
+    work_type = _text(value)
+    if work_type == "dataset":
+        return "dataset"
+    return "publication" if work_type in _PUBLICATION_TYPES else "record"
 
 
 def _issued(value: object) -> str | None:
@@ -78,7 +95,7 @@ class _DoiAdapter:
         try:
             with _LOOKUP:
                 response = client.request(self.route, "GET", path, headers={"Accept": _CSL_JSON},
-                                          accept=frozenset({404}), check_redirect=_check_redirect)
+                                          accept=frozenset({404, 406}), check_redirect=_check_redirect)
         except UpstreamError as error:
             if error.status_code == 429:
                 raise QuarryError("rate_limited", error.detail) from None
@@ -100,7 +117,7 @@ class _DoiAdapter:
         publisher = _text(body.get("publisher"))
         return Result(
             id=f"doi:{requested}", resource=self.resource.id,
-            kind="dataset" if body.get("type") == "dataset" else "publication",
+            kind=_kind(body.get("type")),
             title=_text(body.get("title")) or "",
             date=_issued(body.get("issued")), summary=_text(body.get("container-title")),
             domain_fields={"core": {"publisher": publisher}} if publisher else {},
