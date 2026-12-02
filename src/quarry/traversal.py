@@ -138,10 +138,15 @@ def serve(inp=None, out=None):
         send({"identity": adapter.identity})
         return
     if adapter.plan(plan["parameters"]) != plan:
-        raise ValueError("plan differs from the provider's canonical plan")
+        send({"identity": adapter.identity, "drift": "plan seeds or metadata differ"})
+        return
     send({"identity": adapter.identity})
     for line in inp:
-        items = json.loads(line)["items"]
+        frame = json.loads(line)
+        if frame == {"sync": True}:
+            send({"identity": adapter.current_identity(), "synced": True})
+            continue
+        items = frame["items"]
         if not isinstance(items, list) or not 1 <= len(items) <= 128:
             raise ValueError("expected 1 to 128 held responses")
         identity = adapter.current_identity()

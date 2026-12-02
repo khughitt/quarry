@@ -263,7 +263,7 @@ def successors(plan, request, path):
         entry = PurePosixPath(source)
         if entry.as_posix() != source or ".." in entry.parts or "\\" in source or ":" in source:
             raise ValueError("noncanonical SILSO manifest path")
-        if entry.name in wanted:
+        if entry.parent == PurePosixPath("/home/wds/sidc/archive") and entry.name in wanted:
             if entry.name in found:
                 raise ValueError(f"ambiguous SILSO entry for {entry.name}")
             found[entry.name] = "sha256:" + match[1].lower()

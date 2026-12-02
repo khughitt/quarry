@@ -485,6 +485,20 @@ def test_vso_recorded_jsoc_sdac_boundaries_and_getdata(monkeypatch):
     assert req["resources"][0]["url"].startswith("https://")
 
 
+def test_native_file_queries_record_getdata_body():
+    adapter = _adapter()
+    bodies = []
+    for fileid in ("aia__lev1:193:1515974443", "aia__lev1:193:1515974444"):
+        exchange = json.loads((FX / "getdata-jsoc.json").read_text().replace("1515974443", fileid.split(":")[-1]))
+        client = replay_client(ReplayTransport(exchange))
+        client.lookup_queries = []
+        adapter.files(client, Curie("vso.file", f"JSOC/~{_b64(fileid)}"))
+        query, = client.lookup_queries
+        assert query["body"] == vso.compile_getdata("JSOC", fileid)
+        bodies.append(query["body"])
+    assert bodies[0] != bodies[1]
+
+
 def test_vso_instant_record_omits_end_and_search_run_stamps_overlap():
     adapter = _adapter()
     query = Query(during=WIN, filters={"instrument": "AIA"})

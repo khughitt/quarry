@@ -154,8 +154,6 @@ class Client:
         """Send, following GET and HEAD redirects. Every hop waits on the throttle and is traced,
         redacted. Each hop is a fresh request preserving the method: on the original origin it
         carries the credential header and the key parameter again; a hop elsewhere carries neither."""
-        if self.lookup_queries is not None:
-            self.lookup_queries.append({"method": request.method, "url": self._shown(request.url, route, key)})
         origin = _origin(request.url)
         for hop in range(MAX_REDIRECTS + 1):
             if hop:
@@ -184,7 +182,7 @@ class Client:
 
     def request(self, route: Route, method: str, url: str, *, params: Mapping | None = None,
                 headers: Mapping[str, str] | None = None, content: bytes | None = None,
-                json: object = None, data: Mapping | None = None,
+                json: object = None, data: Mapping | None = None, native_body: str | None = None,
                 accept: frozenset[int] = frozenset(),
                 check_redirect: Callable[[httpx.URL], None] | None = None) -> httpx.Response:
         """`accept` names error statuses the caller reads itself (a 404 that means not found);
@@ -220,6 +218,11 @@ class Client:
         full = url if url.startswith(("http://", "https://")) else f"{route.url.rstrip('/')}/{url.lstrip('/')}"
         req_params = params or None
         shown = self._shown(httpx.URL(full, params=req_params), route, key)
+        if self.lookup_queries is not None:
+            query = {"method": method, "url": shown}
+            if native_body is not None:
+                query["body"] = self.redact(route, native_body)
+            self.lookup_queries.append(query)
         interval = route.keyed_min_interval if key and route.keyed_min_interval is not None else route.min_interval
         sleep = self._throttle.clock.sleep
         for attempt in range(1, MAX_ATTEMPTS + 1):

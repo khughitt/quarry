@@ -287,11 +287,14 @@ The query locator is `instrument:quarry/RESOURCE/HEX`, using the SHA-256
 of the RFC 8785 JSON for normalized parameters.
 
 `quarry successors` speaks JSON Lines on standard input and output. Open
-with `{"plan":...}` for an identity reply. Each subsequent input frame contains
+with `{"plan":...}` for an identity reply. A reconstructed plan mismatch adds
+a `drift` message to that reply and ends the exchange. A data frame contains
 `items` with 1–128 ordered objects containing `seq`, `request` and the local
 held response `path`. The reply begins with `identity` and `count`. For each
 sequence the worker emits zero or more `{seq,child}` frames then
 `{seq,done:true}`, or `{seq,error}` on provider refusal. Identity drift ends
-the exchange. Closing standard input finishes the operation. The identity
+the exchange. Before committing a recovery prefix, send `{"sync":true}` and
+require a reply with the same identity and `"synced":true`. Closing standard
+input finishes the operation. The identity
 hash covers the traversal name, executed adapter source and catalog resource
 bytes, each framed with its length in eight unsigned big-endian bytes.

@@ -529,11 +529,11 @@ class Vso:
 
     def _getdata(self, client: Client, curie: Curie) -> tuple[Result, list[File]]:
         provider, fileid = decode_vso_local(curie.local)
-        body = compile_getdata(provider, fileid).encode("utf-8")
+        body = compile_getdata(provider, fileid)
         response = client.request(
             self.route, "POST", self.route.url,
             headers={"Content-Type": XML_CONTENT_TYPE, "SOAPAction": SOAP_GETDATA},
-            content=body,
+            content=body.encode("utf-8"), native_body=body,
         )
         return _parse_getdata(response.text, provider, fileid, curie)
 
