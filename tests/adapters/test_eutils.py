@@ -12,6 +12,7 @@ from quarry.query import Query
 from quarry.testing import replay_client
 
 ROUTE = catalog_mod.load().resources["geo"].routes[0]
+SIZE_ERROR = "Input XML size is 14425044 bytes, and cannot be transformed to JSON. the max size is 10MB"
 
 
 def test_phrases_are_quoted_all_fields_or_clauses():
@@ -46,7 +47,7 @@ def test_iso_date_refuses_other_shapes(text):
     assert caught.value.kind == "upstream_failed"
 
 
-def service(count, uids, summaries=None):
+def service(count, uids, summaries=None, *, summary_errors=None):
     """A fake E-utilities: esearch pages `uids` by retstart/retmax; esummary answers from `summaries`."""
     seen = []
 
@@ -56,7 +57,10 @@ def service(count, uids, summaries=None):
             start, retmax = int(request.url.params["retstart"]), int(request.url.params["retmax"])
             return httpx.Response(200, json={"esearchresult": {"count": str(count), "idlist": uids[start:start + retmax]}})
         form = parse_qs(request.content.decode()) if request.content else {k: [v] for k, v in request.url.params.items()}
-        ids = form["id"][0].split(",")
+        requested = form["id"][0]
+        if summary_errors and requested in summary_errors:
+            return httpx.Response(200, json={"eutilsresult": {"ERROR": summary_errors[requested]}})
+        ids = requested.split(",")
         return httpx.Response(200, json={"result": {"uids": ids, **{u: (summaries or {}).get(u, {"uid": u}) for u in ids}}})
 
     return seen, replay_client(httpx.MockTransport(handle))
@@ -109,6 +113,21 @@ def test_esummary_posts_in_batches_in_order_and_refuses_a_missing_id():
     with pytest.raises(QuarryError) as caught:
         eutils.esummary(client, ROUTE, "gds", ["1"])
     assert caught.value.kind == "upstream_failed"
+
+
+def test_esummary_recovers_every_id_in_order_when_a_split_batch_is_still_too_large():
+    ids = ["8", "2", "7", "4", "1"]
+    _, client = service(0, [], summary_errors={"8,2,7,4,1": SIZE_ERROR, "7,4,1": SIZE_ERROR})
+    assert [row["uid"] for row in eutils.esummary(client, ROUTE, "gds", ids)] == ids
+
+
+@pytest.mark.parametrize("requested, message", [("7", SIZE_ERROR), ("7,8", "Cannot read summary data")])
+def test_esummary_reports_ncbi_text_when_splitting_cannot_help(requested, message):
+    seen, client = service(0, [], summary_errors={requested: message})
+    with pytest.raises(QuarryError) as caught:
+        eutils.esummary(client, ROUTE, "gds", requested.split(","))
+    assert caught.value.kind == "upstream_failed" and message in caught.value.detail
+    assert len(seen) == 1
 
 
 def test_esummary_one_is_none_for_an_unknown_uid():

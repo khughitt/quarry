@@ -55,11 +55,21 @@ def iso_date(text: object) -> str | None:
     return "-".join(match.groups())
 
 
+class _ResultTooLarge(UpstreamError):
+    """NCBI refused to convert an oversized XML result to JSON."""
+
+
 def _object(text: str, key: str) -> dict:
     try:
         data = json.loads(text)
     except ValueError:
         raise UpstreamError(f"eutils {key}: not JSON") from None
+    match data:
+        case {"eutilsresult": {"ERROR": str(message)}}:
+            detail = f"eutils {key}: {message}"
+            if message.startswith("Input XML size is ") and "the max size is" in message:
+                raise _ResultTooLarge(detail)
+            raise UpstreamError(detail)
     if type(data) is not dict or "error" in data or type(data.get(key)) is not dict:
         raise UpstreamError(f"eutils {key}: expected a JSON object holding {key!r}")
     return data[key]
@@ -125,8 +135,17 @@ def esummary(client: Client, route: Route, db: str, ids: list[str]) -> list[dict
     records = []
     for start in range(0, len(ids), BATCH):
         batch = ids[start:start + BATCH]
-        result = _object(client.request(route, "POST", "esummary.fcgi",
-                                        data={"db": db, "retmode": "json", "id": ",".join(batch)}).text, "result")
+        response = client.request(route, "POST", "esummary.fcgi",
+                                  data={"db": db, "retmode": "json", "id": ",".join(batch)})
+        try:
+            result = _object(response.text, "result")
+        except _ResultTooLarge:
+            if len(batch) == 1:
+                raise
+            middle = len(batch) // 2
+            records.extend(esummary(client, route, db, batch[:middle]))
+            records.extend(esummary(client, route, db, batch[middle:]))
+            continue
         for uid in batch:
             record = result.get(uid)
             if type(record) is not dict or "error" in record:
