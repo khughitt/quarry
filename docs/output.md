@@ -275,3 +275,23 @@ stderr with exit 1. Wrong command usage emits text on stderr with exit 2.
 Pretty mode renders human text for the same outcomes. Check diagnosis is
 documented in the [CLI guide](cli.md#diagnose-output-and-failures) and
 [developer guide](../AGENTS.md#diagnosing-checks).
+
+## Acquisition plan and successor protocol
+
+Plans have `title`, `locator`, `resource`, `native`, `parameters` and ordered
+`seeds`. Each seed has a URL, a member path and an optional expected SHA-256
+digest. Static plans retain the lookup metadata and selected file names.
+Traversal plans additionally carry `traversal`, `traversal_identity` and
+per-host `politeness` hints in seconds. Retrieval bounds belong to science.
+The query locator is `instrument:quarry/RESOURCE/HEX`, using the SHA-256
+of the RFC 8785 JSON for normalized parameters.
+
+`quarry successors` speaks JSON Lines on standard input and output. Open
+with `{"plan":...}` for an identity reply. Each subsequent input frame contains
+`items` with 1–128 ordered objects containing `seq`, `request` and the local
+held response `path`. The reply begins with `identity` and `count`. For each
+sequence the worker emits zero or more `{seq,child}` frames then
+`{seq,done:true}`, or `{seq,error}` on provider refusal. Identity drift ends
+the exchange. Closing standard input finishes the operation. The identity
+hash covers the traversal name, executed adapter source and catalog resource
+bytes, each framed with its length in eight unsigned big-endian bytes.

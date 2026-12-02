@@ -1816,7 +1816,20 @@ args = [
 options = [
   { names = ["--file"], value = "string", repeatable = true },
   { names = ["--acquisition"], value = "none" },
+  { names = ["--plan"], value = "none" },
 ]
+
+[[cli.quarry.commands]]
+path = ["plan"]
+summary = "Describe a provider traversal and its seed requests"
+args = [{ name = "resource", value = "string", required = true }]
+options = [{ names = ["--parameters"], value = "path", required = true }]
+
+[[cli.quarry.commands]]
+path = ["successors"]
+summary = "Expand held responses into ordered successor requests"
+output = "json"
+protocol = "quarry-successors-v1"
 
 [[cli.quarry.commands]]
 path = ["term"]
@@ -1916,11 +1929,11 @@ options = [
 
 [[cli.science.commands]]
 path = ["acquire"]
-summary = "Retrieve and accept static acquisition sets"
+summary = "Retrieve and accept acquisition sets"
 
 [[cli.science.commands]]
 path = ["acquire", "start"]
-summary = "Retrieve a static acquisition plan into a new resumable set"
+summary = "Retrieve an acquisition plan into a new resumable set"
 options = [
   { shared = "config", value = "path" },
   { names = ["--plan"], value = "path", required = true },
@@ -1946,6 +1959,14 @@ summary = "Show request states and accepted dataset references"
 options = [
   { shared = "config", value = "path" },
   { names = ["--set"], value = "string", required = true },
+]
+
+[[cli.science.commands]]
+path = ["acquire", "check"]
+summary = "Check an accepted acquisition against its held evidence"
+options = [
+  { shared = "config", value = "path" },
+  { names = ["--report"], value = "string", required = true },
 ]
 
 [[cli.science.commands]]
@@ -1986,6 +2007,19 @@ options = [
   { names = ["--path"], value = "string", required = true },
   { names = ["--title"], value = "string", required = true },
   { names = ["--resources"], value = "string", repeatable = true },
+  { names = ["--locator"], value = "string" },
+  { names = ["--facets"], value = "string", repeatable = true },
+]
+
+[[cli.science.commands]]
+path = ["dataset-declare"]
+summary = "Declare a dataset from pinned resource digests without holding its bytes"
+options = [
+  { shared = "config", value = "path" },
+  { names = ["--invocation-id"], value = "string" },
+  { names = ["--continue"], value = "string" },
+  { names = ["--title"], value = "string", required = true },
+  { names = ["--resources"], value = "string", required = true, repeatable = true },
   { names = ["--locator"], value = "string" },
   { names = ["--facets"], value = "string", repeatable = true },
 ]
@@ -2106,13 +2140,15 @@ options = [
 
 [[cli.science.commands]]
 path = ["exposure-log"]
-summary = "List recorded exposure events, narrowed by subject or proposition"
+summary = "List recorded exposure events, narrowed by subject, proposition or the events a project's query claims"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
   { names = ["--subject"], value = "string" },
   { names = ["--proposition"], value = "string" },
+  { names = ["--claimed", "--no-claimed"], value = "none" },
+  { shared = "project", role = "select", value = "string", repeatable = false },
 ]
 
 [[cli.science.commands]]

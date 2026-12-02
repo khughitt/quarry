@@ -117,6 +117,7 @@ class Client:
         self._http = httpx.Client(transport=transport, timeout=TIMEOUT, follow_redirects=False,
                                   headers={"User-Agent": f"quarry/{version} (+https://github.com/khughitt/quarry)"})
         self._throttle = throttle or PROCESS_THROTTLE
+        self.lookup_queries: list[dict] | None = None
         self._trace = trace
         self._environ = os.environ if environ is None else environ
 
@@ -151,6 +152,8 @@ class Client:
         """Send, following GET and HEAD redirects. Every hop waits on the throttle and is traced,
         redacted. Each hop is a fresh request preserving the method: on the original origin it
         carries the credential header and the key parameter again; a hop elsewhere carries neither."""
+        if self.lookup_queries is not None:
+            self.lookup_queries.append({"method": request.method, "url": self._shown(request.url, route, key)})
         origin = _origin(request.url)
         for hop in range(MAX_REDIRECTS + 1):
             if hop:

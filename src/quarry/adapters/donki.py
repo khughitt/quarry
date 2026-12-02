@@ -447,3 +447,24 @@ class Donki:
 
 def make(resource: Resource) -> Donki:
     return Donki(resource)
+
+
+__all__ = ["acquisition_seeds", "make", "successors"]
+
+def acquisition_seeds(base, parameters):
+    seeds = []
+    for endpoint, catalog in sorted(parameters["catalogs"].items()):
+        if endpoint not in EVENT_KINDS or not re.fullmatch(r"[A-Za-z0-9_-]+", catalog):
+            raise ValueError("invalid DONKI endpoint or catalog")
+        for start, end in parameters["windows"]:
+            if (date.fromisoformat(end) - date.fromisoformat(start)).days > MAX_CHUNK_DAYS:
+                raise ValueError("DONKI window exceeds 60 inclusive dates")
+            query = urlencode(dict(startDate=start, endDate=end, catalog=catalog))
+            seeds.append({"url": f"{base}/{endpoint}?{query}", "member": f"{endpoint}/{catalog}/{start}_{end}.json"})
+    return seeds
+
+
+def successors(plan, request, path):
+    if not isinstance(json.loads(path.read_bytes()), list):
+        raise ValueError("invalid DONKI response: expected a JSON array")
+    return []

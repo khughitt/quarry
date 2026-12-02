@@ -11,6 +11,7 @@ import click
 from quarry.commands._state import State
 from quarry.commands.catalog import check_command, domains, resources
 from quarry.commands.id import id_group
+from quarry.commands.traversal import plan_command, successors_command
 from quarry.commands.records import files_command, search_command, show_command
 from quarry.commands.skills import skills_group
 from quarry.commands.term import term_group
@@ -114,6 +115,8 @@ for _subcommand in (
     search_command,
     show_command,
     files_command,
+    plan_command,
+    successors_command,
     term_group,
     skills_group,
 ):

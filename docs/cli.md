@@ -179,3 +179,24 @@ that scheme's pattern. Use `id normalize` for a bare accession.
 [AGENTS.md](../AGENTS.md#diagnosing-checks). JSON findings go to stdout with
 exit 1, runtime errors go to stderr with exit 1, and usage errors are text
 on stderr with exit 2. See the [failure formats](output.md#findings-and-errors).
+
+### Generate an acquisition plan
+
+`quarry files CURIE --file '*.txt' --plan` converts selected file metadata to
+a static plan. To acquire a provider query, put one parameter object in
+`params.json` and use the corresponding command below. These four plan
+commands construct their seed requests offline.
+
+| Command | Example contents of params.json |
+| --- | --- |
+| `quarry plan hek --parameters params.json` | `{"event_types":["FL","AR","CE"],"windows":[["2024-01-01T00:00:00Z","2024-02-01T00:00:00Z"]]}` |
+| `quarry plan donki --parameters params.json` | `{"catalogs":{"FLR":"M2M_CATALOG","CME":"ALL"},"windows":[["2024-01-01","2024-02-01"]]}` |
+| `quarry plan goes-xrs --parameters params.json` | `{"observatory":"GOES-16","product":"flsum","start":"2024-01-01","end":"2024-02-01"}` |
+| `quarry plan silso --parameters params.json` | `{"series":["SN_d_tot_V2.0"],"formats":["txt"]}` |
+
+Redirect the plan to a file for `science acquire start --plan FILE`. HEK holds
+the full provider rows, paging separately for each event type and window.
+DONKI seeds every endpoint and date pair, including the named catalog. GOES
+selects advertised years, months and matching granules. SILSO takes expected
+file digests from the held manifest. Keep the producing Quarry revision so
+science can use the same adapter to check a sealed set offline.

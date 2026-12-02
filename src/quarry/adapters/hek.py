@@ -263,3 +263,35 @@ class Hek:
 
 def make(resource: Resource) -> Hek:
     return Hek(resource)
+
+
+__all__ = ["acquisition_seeds", "make", "successors"]
+
+def acquisition_seeds(base, parameters):
+    result = []
+    for event in parameters["event_types"]:
+        if not re.fullmatch(r"[A-Z]{2}", event):
+            raise ValueError("HEK needs a two-letter event type")
+        for start, end in parameters["windows"]:
+            query = dict(cmd="search", type="column", cosec="2", event_type=event,
+                         event_starttime=start, event_endtime=end, **SPATIAL_BOX,
+                         result_limit="1000", page="1")
+            member = f"pages/{event}/{start}_{end}".replace(":", "-")
+            result.append({"url": base + "?" + urlencode(query), "member": member + "/1.json"})
+    return result
+
+
+def successors(plan, request, path):
+    data = json.loads(path.read_bytes())
+    if not isinstance(data, dict) or type(data.get("overmax")) is not bool or not isinstance(data.get("result"), list):
+        raise ValueError("invalid HEK page envelope")
+    if not data["overmax"]:
+        return []
+    if not data["result"]:
+        raise ValueError("empty incomplete HEK page")
+    base, query = request["url"].split("?", 1)
+    params = dict(parse_qsl(query, strict_parsing=True))
+    page = str(int(params["page"]) + 1)
+    params["page"] = page
+    directory = request["member"].rsplit("/", 1)[0]
+    return [{"url": base + "?" + urlencode(params), "member": f"{directory}/{page}.json"}]

@@ -148,3 +148,12 @@ def test_pretty_file_license_preserves_unlicensed_rows(catalog, monkeypatch):
     assert out.stdout == ("a.txt\t3\thttps://alpha.example/a.txt\n"
                           "a.xml\t-\thttps://example.org/a.xml\n  license: cc by\n"
                           "b.bin\t-\tftp://alpha.example/b.bin\n# 3 files\n")
+
+
+def test_files_plan_preserves_selected_request(catalog, monkeypatch):
+    monkeypatch.setattr(fake_adapter, "FILES", [A, C])
+    out = invoke("files", "alpha:GSE5", "--file", "*.txt", "--plan")
+    assert out.exit_code == 0, out.stderr
+    plan = json.loads(out.stdout)
+    assert plan["seeds"] == [{"url": A.urls[0], "member": A.name, "expected": "sha256:" + "ab" * 32}]
+    assert plan["resource"] == "alpha" and plan["locator"] == "accession:alpha:GSE5"

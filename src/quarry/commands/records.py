@@ -160,17 +160,24 @@ def _pretty_files(listed: list[files_mod.File]) -> str:
 @click.argument("curie")
 @click.option("--file", "globs", multiple=True, help="Only files whose name matches this glob; repeatable, widening.")
 @click.option("--acquisition", "as_request", is_flag=True, help="Emit a request for a consumer to retrieve the selected files.")
+@click.option("--plan", is_flag=True, help="Emit a static acquisition plan.")
 @click.pass_context
 @reports_errors
-def files_command(ctx: click.Context, curie: str, globs: tuple[str, ...], as_request: bool) -> None:
+def files_command(ctx: click.Context, curie: str, globs: tuple[str, ...], as_request: bool, plan: bool) -> None:
     """List a record's files, or the acquisition request the kernel takes for them."""
+    if plan and as_request:
+        raise click.UsageError("choose one acquisition output")
     env = context.open_env()
     parsed, owner = _owned(env, curie)
     with context.make_client(state(ctx).trace) as client:
+        if plan:
+            client.lookup_queries = []
         record, listed = adapter_base.make(owner).files(client, parsed)
     listed = files_mod.select(listed, globs)
-    if as_request:
+    if as_request or plan:
         request = acquisition.build(record, listed)
+        if plan:
+            request = acquisition.static_plan(request, record, globs, client.lookup_queries)
         emit(ctx, request, json.dumps(request, indent=1))
         return
     emit(ctx, {"id": record.id, "resource": owner.id, "files": [f.as_dict() for f in listed]}, _pretty_files(listed))

@@ -3,6 +3,7 @@ documented series observation spans, HEAD-only file metadata, and provider-publi
 from __future__ import annotations
 
 import re
+from pathlib import PurePosixPath
 from datetime import datetime, timezone
 from types import MappingProxyType
 
@@ -239,3 +240,34 @@ class Silso:
 
 def make(resource: Resource) -> Silso:
     return Silso(resource)
+
+
+__all__ = ["acquisition_seeds", "make", "successors"]
+
+def acquisition_seeds(base, parameters):
+    if set(parameters["series"]) - SERIES_INFO.keys() or set(parameters["formats"]) - MEDIA_TYPES.keys():
+        raise ValueError("unknown SILSO series or format")
+    return [{"url": f"{base}/{MANIFEST_FILE}", "member": MANIFEST_FILE}]
+
+
+def successors(plan, request, path):
+    if request["member"] != MANIFEST_FILE:
+        return []
+    wanted = {f"{stem}.{ext}" for stem in plan["parameters"]["series"] for ext in plan["parameters"]["formats"]}
+    found = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.fullmatch(r"([A-Fa-f0-9]{64}) [ *](\S+)", line)
+        if not match:
+            raise ValueError("invalid SILSO manifest entry")
+        source = match[2].removeprefix("./")
+        entry = PurePosixPath(source)
+        if entry.as_posix() != source or ".." in entry.parts or "\\" in source or ":" in source:
+            raise ValueError("noncanonical SILSO manifest path")
+        if entry.name in wanted:
+            if entry.name in found:
+                raise ValueError(f"ambiguous SILSO entry for {entry.name}")
+            found[entry.name] = "sha256:" + match[1].lower()
+    if wanted != found.keys():
+        raise ValueError("SILSO manifest lacks a selected file")
+    base = request["url"].rsplit("/", 1)[0]
+    return [{"url": f"{base}/{name}", "member": name, "expected": found[name]} for name in sorted(found)]

@@ -3,6 +3,7 @@ exact daily observation spans, processing-version preservation, and strict separ
 from __future__ import annotations
 
 import re
+from html.parser import HTMLParser
 from datetime import date
 from types import MappingProxyType
 
@@ -309,3 +310,56 @@ class GoesXrs:
 
 def make(resource: Resource) -> GoesXrs:
     return GoesXrs(resource)
+
+
+class _Anchors(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hrefs = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            for key, value in attrs:
+                if key == "href" and value:
+                    self.hrefs.add(value)
+
+
+__all__ = ["acquisition_seeds", "make", "successors"]
+
+def acquisition_seeds(base, parameters):
+    satellite = SATELLITES[parameters["observatory"].lower()][0]
+    root = f"{satellite}/l2/data/{parameters['product']}/"
+    return [{"url": f"{base}/{root}", "member": "listings/root.html"}]
+
+
+def successors(plan, request, path):
+    member = request["member"]
+    if not member.startswith("listings/"):
+        return []
+    parser = _Anchors()
+    parser.feed(path.read_text(encoding="utf-8"))
+    parser.close()
+    params = plan["parameters"]
+    start, end = params["start"], params["end"]
+    base = plan["seeds"][0]["url"]
+    directory = request["url"].removeprefix(base)
+    rows = []
+    for name in sorted(parser.hrefs):
+        relative = directory + name
+        if not directory and re.fullmatch(r"[0-9]{4}/", name):
+            if start[:4] <= name[:4] <= end[:4]:
+                rows.append({"url": base + relative, "member": f"listings/{relative}year.html"})
+        elif re.fullmatch(r"[0-9]{4}/", directory) and re.fullmatch(r"(0[1-9]|1[0-2])/", name):
+            month = relative.rstrip("/").replace("/", "-")
+            if start[:7] <= month <= end[:7]:
+                rows.append({"url": base + relative, "member": f"listings/{relative}month.html"})
+        elif re.fullmatch(r"[0-9]{4}/[0-9]{2}/", directory):
+            parsed = _parse_granule(name)
+            if parsed is None:
+                continue
+            stem, satellite, day, _ = parsed
+            if (stem == params["product"].removesuffix("_science") and satellite == params["observatory"][-2:]
+                    and day.strftime("%Y/%m/") == directory and start <= day.isoformat() <= end):
+                prefix = f"goes{satellite}/l2/data/{params['product']}/"
+                rows.append({"url": base + relative, "member": prefix + relative})
+    return rows

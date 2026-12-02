@@ -12,6 +12,8 @@ from quarry.files import File, http_url
 from quarry.http import UpstreamError
 from quarry.results import Result
 
+__all__ = ["build", "static_plan"]
+
 BAD_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -81,3 +83,13 @@ def build(record: Result, files: list[File]) -> dict:
             resource["expected"] = expected
         resources.append(resource)
     return {"title": record.title or record.id, "locator": f"accession:{record.id}", "resources": resources}
+
+def static_plan(request, record, globs, queries):
+    """Preserve the selected request with its producer metadata."""
+    seeds = []
+    for resource in request["resources"]:
+        seed = dict(resource)
+        seed["member"] = seed.pop("name")
+        seeds.append(seed)
+    return {"title": request["title"], "locator": request["locator"], "resource": record.resource,
+            "native": queries, "parameters": {"curie": record.id, "files": list(globs)}, "seeds": seeds}

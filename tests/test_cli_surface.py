@@ -95,7 +95,10 @@ def test_json_is_honoured_by_every_leaf_command(monkeypatch, tmp_path):
         search_args += ["--until", MYELOMA.until.isoformat()]
     if MYELOMA.limit:
         search_args += ["-n", str(MYELOMA.limit)]
+    parameters = tmp_path / "parameters.json"
+    parameters.write_text(json.dumps({"series": ["SN_d_tot_V2.0"], "formats": ["txt"]}))
     invocations = {
+        ("plan",): ["plan", "silso", "--parameters", str(parameters)],
         ("domains", "list"): ["domains", "list"],
         ("resources", "list"): ["resources", "list", "--domain", "biology"],
         ("resources", "show"): ["resources", "show", "ena"],
