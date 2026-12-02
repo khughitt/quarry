@@ -1,10 +1,18 @@
-"""DOI metadata controls for both tested agencies and a resolver-level 404."""
+"""Recording controls for DOI registration metadata and index lookups."""
 from quarry.errors import QuarryError
 from quarry.ids import Curie
+from quarry.query import Query
 
 CROSSREF = Curie("doi", "10.1002/rmv.2424")
 DATACITE = Curie("doi", "10.5281/zenodo.21628233")
 UNREGISTERED = Curie("doi", "10.1002/quarry-1fe475-unregistered-control")
+
+
+def doi_search(adapter, client, local, expected):
+    coverage, rows = adapter.search(client, Query(doi=local))
+    assert coverage.complete == "total"
+    assert [row.id for row in rows] == expected
+    return coverage, rows
 
 
 def show_crossref(adapter, client):

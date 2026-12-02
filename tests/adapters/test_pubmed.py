@@ -133,6 +133,19 @@ def test_doi_search_rejects_summary_for_a_different_pmid():
     assert caught.value.kind == "upstream_failed"
 
 
+@pytest.mark.parametrize("identifier", [
+    {"idtype": ["doi"], "value": "10.1002/rmv.2424"},
+    {"idtype": "doi"},
+    {"idtype": "", "value": "10.1002/rmv.2424"},
+])
+def test_doi_search_rejects_malformed_identifier_evidence(identifier):
+    summary = {**SUMMARY, "uid": "36708022", "articleids": [identifier]}
+    transport = ReplayTransport([esearch('"10.1002/rmv.2424"[aid]', 1, ["36708022"]), esummary([summary])])
+    with replay_client(transport) as client, pytest.raises(QuarryError) as caught:
+        PUBMED.search(client, Query(doi="10.1002/rmv.2424"))
+    assert caught.value.kind == "upstream_failed" and transport.pending == []
+
+
 @pytest.mark.parametrize("local", ['10.1002/a"b', '10.1002/a*b'])
 def test_doi_search_reports_unrepresentable_pubmed_literal(local):
     query = Query(doi=local)

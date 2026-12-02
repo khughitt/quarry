@@ -91,13 +91,18 @@ def _pmcid(d: dict, registry: Registry) -> str | None:
     return _select_pmcid(pmc_locals)
 
 
-def _row(d: dict, registry: Registry, core: Mapping[str, str] | None = None) -> Result:
+def _row(d: dict, registry: Registry, core: Mapping[str, str] | None = None, *, verify_doi: bool = False) -> Result:
     d = _valid(d)
     dois: list[str] = []
     pmcs: list[str] = []
     for a in d.get("articleids") or []:
         prefix = a.get("idtype")
         val = a.get("value")
+        if verify_doi:
+            if not isinstance(prefix, str) or not prefix.strip() or prefix.strip() != prefix:
+                raise UpstreamError("pubmed esummary: article identifier has an invalid type")
+            if prefix == "doi" and not isinstance(val, str):
+                raise UpstreamError("pubmed esummary: DOI value is not text")
         if prefix == "doi" and val is not None:
             dois.append(_identifier("doi", val, registry))
         elif prefix == "pmc" and val is not None:
@@ -224,8 +229,12 @@ class Pubmed:
         q = compile_query(query)
 
         def execute(client: Client) -> tuple[Coverage, list[Result]]:
-            count, ids_list, notices = eutils.esearch(client, self.route, "pubmed", q, query.limit)
-            rows = [_row(d, self.registry) for d in eutils.esummary(client, self.route, "pubmed", ids_list)]
+            verify_doi = query.doi is not None
+            count, ids_list, notices = eutils.esearch(
+                client, self.route, "pubmed", q, query.limit, require_stable_count=verify_doi,
+            )
+            rows = [_row(d, self.registry, verify_doi=verify_doi)
+                    for d in eutils.esummary(client, self.route, "pubmed", ids_list)]
             complete = completeness(total=count, returned=len(rows), limit=query.limit, short_page=False)
             if query.doi is not None:
                 if any(row.id != f"pubmed:{uid}" for row, uid in zip(rows, ids_list, strict=True)):

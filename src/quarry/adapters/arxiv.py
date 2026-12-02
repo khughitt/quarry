@@ -74,9 +74,12 @@ def _nonneg_int(elem: ET.Element, tag: str, *, required: bool) -> int | None:
             raise UpstreamError(f"arxiv feed: missing {tag.rsplit('}', 1)[-1]}")
         return None
     stripped = raw.strip()
-    if not stripped.isdigit():
-        raise UpstreamError(f"arxiv feed: {tag.rsplit('}', 1)[-1]} is not a nonnegative integer")
-    return int(stripped)
+    if stripped.isascii() and stripped.isdigit():
+        try:
+            return int(stripped)
+        except ValueError:
+            pass
+    raise UpstreamError(f"arxiv feed: {tag.rsplit('}', 1)[-1]} is not a nonnegative integer")
 
 
 def _parse_entry_id(raw_url: str | None, registry: Registry) -> tuple[str, str, str | None]:
@@ -302,7 +305,9 @@ class Arxiv:
             url,
             params={"id_list": curie.local, "start": "0", "max_results": "2"},
         )
-        total, _, pairs = _parse_feed(resp.content, self.registry)
+        total, offset, pairs = _parse_feed(resp.content, self.registry)
+        if offset not in (None, 0):
+            raise UpstreamError("arxiv lookup: unexpected startIndex")
         if total == 0 and not pairs:
             raise QuarryError("not_found", f"{curie} is not in arXiv")
         if total != 1 or len(pairs) != 1:

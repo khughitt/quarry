@@ -54,10 +54,12 @@ def _text(doc: dict, key: str) -> str | None:
     return value
 
 
-def _row(doc: dict, registry: Registry) -> Result:
+def _row(doc: dict, registry: Registry, *, verify_doi: bool = False) -> Result:
     source, local = _text(doc, "source"), _text(doc, "id")
     if not source or not local:
         raise UpstreamError("europepmc record: missing source/id")
+    if verify_doi and source == "MED" and doc.get("pmid") not in (None, local):
+        raise UpstreamError("europepmc record: MED id and PMID disagree")
     identity = _identifier("europepmc", f"{source}/{local}", registry)
     xrefs = []
     if source in SOURCE_PREFIXES:
@@ -146,7 +148,7 @@ class Europepmc:
                     total = count
                 elif count != total:
                     raise QuarryError("incomplete_listing", "Europe PMC hitCount changed while paging")
-                batch = distinct([_row(d, self.registry) for d in docs])
+                batch = distinct([_row(d, self.registry, verify_doi=query.doi is not None) for d in docs])
                 if any(r.id in seen_ids for r in batch):
                     raise QuarryError("incomplete_listing", "Europe PMC repeated a record while paging")
                 seen_ids.update(r.id for r in batch)

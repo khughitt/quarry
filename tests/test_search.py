@@ -50,8 +50,10 @@ def invoke(*args):
 FIXTURES = Path(__file__).parent / "fixtures"
 DOI = "10.1002/RMV.2424"
 PMID = "36708022"
-PUBMED_SUMMARY = {"uid": PMID, "title": "Review", "articleids": [{"idtype": "doi", "value": "10.1002/rmv.2424"}]}
-PMC_ROW = {"id": PMID, "source": "MED", "pmid": PMID, "doi": "10.1002/rmv.2424", "title": "Review"}
+REVIEW_TITLE = ("Inflammatory and vascular biomarkers in post-COVID-19 syndrome: "
+                "A systematic review and meta-analysis of over 20 biomarkers.")
+PUBMED_SUMMARY = {"uid": PMID, "title": REVIEW_TITLE, "articleids": [{"idtype": "doi", "value": "10.1002/rmv.2424"}]}
+PMC_ROW = {"id": PMID, "source": "MED", "pmid": PMID, "doi": "10.1002/rmv.2424", "title": REVIEW_TITLE}
 PMC_SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 
 
@@ -120,6 +122,54 @@ def test_doi_search_distinguishes_late_provider_failure(monkeypatch, flags, exit
         assert failure["match"] == "doi" and failure["total"] is None and failure["native"] == f'DOI:"{DOI}"'
         assert failure["error"]["kind"] == "upstream_failed"
         assert any("europepmc failed" in warning for warning in report["warnings"])
+
+
+def test_partial_doi_search_refuses_shrinking_pubmed_candidate_count(monkeypatch):
+    url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+    query = {"db": "pubmed", "term": f'"{DOI}"[aid]', "retmode": "json"}
+    near = {**PUBMED_SUMMARY, "articleids": [{"idtype": "doi", "value": "10.1002/rmv-2424"}]}
+    summary = exchange("POST", url + "esummary.fcgi", form={"db": "pubmed", "retmode": "json", "id": PMID},
+                       body=json.dumps({"result": {PMID: near}}))
+    transport = ReplayTransport([
+        exchange("GET", url + "esearch.fcgi", {**query, "retstart": 0, "retmax": 10000},
+                 body=json.dumps({"esearchresult": {"count": "2", "idlist": [PMID]}})),
+        exchange("GET", url + "esearch.fcgi", {**query, "retstart": 1, "retmax": 9999},
+                 body=json.dumps({"esearchresult": {"count": "1", "idlist": []}})),
+        summary,
+    ])
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(transport))
+    out = invoke("search", "--doi", DOI, "--in", "pubmed", "--allow-partial")
+    assert out.exit_code == 0, out.stderr
+    report = json.loads(out.stdout)
+    assert report["results"] == [] and report["coverage"][0]["complete"] == "failed"
+    assert report["coverage"][0]["error"]["kind"] == "incomplete_listing"
+    assert transport.pending == [summary]
+
+
+def test_partial_doi_search_refuses_contradictory_europe_pmc_identity(monkeypatch):
+    transport = doi_transport(monkeypatch, pmc_doi_page([{**PMC_ROW, "pmid": "456"}]))
+    out = invoke("search", "--doi", DOI, "--allow-partial")
+    assert out.exit_code == 0 and transport.pending == []
+    report = json.loads(out.stdout)
+    assert [row["id"] for row in report["results"]] == ["pubmed:36708022"]
+    assert report["coverage"][1]["complete"] == "failed"
+    assert report["coverage"][1]["error"]["kind"] == "upstream_failed"
+
+
+@pytest.mark.parametrize("body", [
+    atom_feed([], start=5),
+    atom_feed([]).replace("totalResults>0", "totalResults>²"),
+], ids=["wrong-offset", "invalid-count"])
+def test_partial_doi_search_refuses_inconsistent_arxiv_feed(monkeypatch, body):
+    transport = ReplayTransport([exchange("GET", "https://export.arxiv.org/api/query",
+                                          {"id_list": "2108.02624", "start": "0", "max_results": "2"},
+                                          body=body, content_type="application/atom+xml")])
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(transport))
+    out = invoke("search", "--doi", "10.48550/arxiv.2108.02624", "--in", "arxiv", "--allow-partial")
+    assert out.exit_code == 0 and transport.pending == []
+    report = json.loads(out.stdout)
+    assert report["results"] == [] and report["coverage"][0]["complete"] == "failed"
+    assert report["coverage"][0]["error"]["kind"] == "upstream_failed"
 
 
 def test_doi_search_keeps_arxiv_journal_link_separate(monkeypatch):

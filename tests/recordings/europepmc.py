@@ -5,7 +5,7 @@ from quarry.adapters import europepmc
 from quarry.errors import QuarryError
 from quarry.ids import Curie
 from quarry.query import Query
-from tests.recordings.common import doi_search
+from tests.recordings.doi import doi_search
 
 OA = Curie("europepmc", "MED/22253597")
 # Technical software-foundation article and scientific-software CI preprint, selected by metadata.

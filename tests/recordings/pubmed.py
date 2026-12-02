@@ -4,7 +4,7 @@ from datetime import date
 from quarry.errors import QuarryError
 from quarry.ids import Curie
 from quarry.query import Query
-from tests.recordings.common import doi_search
+from tests.recordings.doi import doi_search
 
 SMOLDERING = Query(phrases=("smoldering myeloma",), since=date(2024, 1, 1), until=date(2024, 3, 31))
 MISSING = "999999999"          # far above any PubMed uid issued so far (about 41 million in 2026)

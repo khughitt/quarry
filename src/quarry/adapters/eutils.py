@@ -103,13 +103,14 @@ def _notices(result: dict) -> list[str]:
 
 
 def esearch(client: Client, route: Route, db: str, term: str,
-            limit: int | None) -> tuple[int, list[str], tuple[str, ...]]:
+            limit: int | None, *, require_stable_count: bool = False) -> tuple[int, list[str], tuple[str, ...]]:
     """(count, ids, warnings): every matching id, or the first `limit`, paged by retstart, and a
     sentence for each term Entrez found nothing for or ignored. A count the window cannot hold is
-    refused before anything else is asked (no silent truncation)."""
+    refused before anything else is asked. Exact-identifier callers can require a stable count."""
     ids: list[str] = []
     warnings: list[str] = []
     wanted = WINDOW if limit is None else min(limit, WINDOW)
+    first_count = None
     while True:
         response = client.request(route, "GET", "esearch.fcgi", params={
             "db": db, "term": term, "retmode": "json", "retstart": len(ids), "retmax": wanted - len(ids)})
@@ -122,6 +123,11 @@ def esearch(client: Client, route: Route, db: str, term: str,
                 or type(result.get("count")) is not str or not UID.match(result["count"])):
             raise UpstreamError("eutils esearch: malformed count or idlist")
         count = int(result["count"])
+        if require_stable_count:
+            if first_count is None:
+                first_count = count
+            elif count != first_count:
+                raise QuarryError("incomplete_listing", "eutils esearch: count changed while paging")
         if count > WINDOW and (limit is None or limit > WINDOW):
             raise QuarryError("too_many_results", f"{count} records match, more than the {WINDOW} E-utilities serves "
                                                   f"per query; narrow the query or pass -n")
