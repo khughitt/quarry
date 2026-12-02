@@ -9,7 +9,7 @@ describe their own data and do not version this JSON format.
 
 ## Record
 
-`show` emits one record. Search results use the same record structure.
+Plain `show` emits one record. Search results use the same record structure.
 
 | Field | Meaning and allowed values |
 | --- | --- |
@@ -48,6 +48,26 @@ under `domain_fields.heliophysics` when supplied by the provider (such as
 `spase_version`, `wavelength`, `jpip_uri`, `requested_at`, `series` and
 `product`). Unavailable values are omitted. When none is available, the
 heliophysics entry is omitted as well.
+
+## GEO sample metadata report
+
+`show --samples` emits the canonical series `id`, `resource` equal to `geo`,
+`sample_count` for the number of GEO sample records returned, and a `fields`
+array. Fields include platform ID, sample type, and source name, molecule,
+organism and submitter characteristics by channel, when supplied.
+
+| Field row key | Meaning |
+| --- | --- |
+| `field` | SOFT field name without the `!Sample_` prefix, including the channel suffix when present. |
+| `key` | Lowercase, case-folded characteristic label, when a colon followed by whitespace separates it from its value. Unlabelled characteristics have no `key`. |
+| `sample_count` | Number of sample records with a nonempty value in this field and, when present, under this characteristic key. |
+| `distinct_count` | Number of distinct nonempty value strings. |
+| `value_counts` | Object mapping trimmed submitted values to the number of sample records carrying each value. Each sample counts once per value and can carry several values. |
+| `numeric_range` | Characteristic rows with a key and only signed or unsigned decimal values have `min` and `max` strings, ordered by numeric value. Units and free text remain in `value_counts`. |
+
+An empty `fields` array means the returned samples supplied no nonempty
+value for the reported fields. Totals count samples and do not infer
+donors. Sample titles, descriptions and expression data are omitted.
 
 ## Search report
 

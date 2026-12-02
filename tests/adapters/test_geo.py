@@ -766,3 +766,95 @@ def test_files_gpl_malformed_content_length_supplementary_or_internal_rows_is_up
         with pytest.raises(QuarryError) as caught:
             GEO.files(replay_client(t_rows), Curie("geo", "GPL570"))
         assert caught.value.kind == "upstream_failed"
+
+
+SAMPLE_METADATA = """^SAMPLE = GSM1
+!Sample_geo_accession = GSM1
+!Sample_title = ignored sample title
+!Sample_platform_id = GPL570
+!Sample_source_name_ch1 = blood
+!Sample_molecule_ch1 = total RNA
+!Sample_characteristics_ch1 = age: 40
+!Sample_characteristics_ch1 = Age: 40
+!Sample_characteristics_ch1 = donor: P:1
+!Sample_characteristics_ch1 = tissue: blood
+!Sample_characteristics_ch1 = tissue: plasma
+!Sample_characteristics_ch1 = score: -1.25
+!Sample_characteristics_ch2 = tissue: reference
+^SAMPLE = GSM2
+!Sample_geo_accession = GSM2
+!Sample_platform_id = GPL570
+!Sample_source_name_ch1 = blood
+!Sample_characteristics_ch1 = age: 62.5
+!Sample_characteristics_ch1 = donor: P:1
+!Sample_characteristics_ch1 = tissue:
+!Sample_characteristics_ch1 = free text
+!Sample_characteristics_ch1 = score: 2
+^SAMPLE = GSM3
+!Sample_geo_accession = GSM3
+!Sample_characteristics_ch1 = age: 30 years
+!Sample_characteristics_ch1 = tissue: blood
+"""
+
+
+def _sample_replay(monkeypatch, body):
+    transport = ReplayTransport([exchange(
+        "GET", f"{WEB}/acc.cgi",
+        {"acc": "GSE24080", "targ": "gsm", "form": "text", "view": "brief"},
+        body=body, content_type="geo/text",
+    )])
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(transport))
+
+
+def test_show_samples_reports_metadata_without_fetching_series_text(monkeypatch):
+    _sample_replay(monkeypatch, SAMPLE_METADATA.replace("\n", "\r\n"))
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", "--samples", "--json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert report.keys() == {"id", "resource", "sample_count", "fields"}
+    assert (report["id"], report["resource"], report["sample_count"]) == ("geo:GSE24080", "geo", 3)
+    fields = {(row["field"], row.get("key")): row for row in report["fields"]}
+    assert fields["characteristics_ch1", "age"] == {
+        "field": "characteristics_ch1", "key": "age", "sample_count": 3,
+        "distinct_count": 3, "value_counts": {"40": 1, "62.5": 1, "30 years": 1},
+    }
+    assert fields["characteristics_ch1", "donor"]["value_counts"] == {"P:1": 2}
+    tissue = fields["characteristics_ch1", "tissue"]
+    assert (tissue["sample_count"], tissue["value_counts"]) == (2, {"blood": 2, "plasma": 1})
+    assert fields["characteristics_ch1", "score"]["numeric_range"] == {"min": "-1.25", "max": "2"}
+    assert fields["characteristics_ch2", "tissue"]["value_counts"] == {"reference": 1}
+    assert fields["characteristics_ch1", None]["value_counts"] == {"free text": 1}
+    assert fields["source_name_ch1", None]["value_counts"] == {"blood": 2}
+    assert fields["molecule_ch1", None]["value_counts"] == {"total RNA": 1}
+    assert fields["platform_id", None]["value_counts"] == {"GPL570": 2}
+    assert ("title", None) not in fields
+
+
+def test_show_samples_reports_decimal_range_and_missing_sample_count(monkeypatch):
+    _sample_replay(monkeypatch, SAMPLE_METADATA.replace("!Sample_characteristics_ch1 = age: 30 years\n", ""))
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", "--samples", "--pretty"])
+    assert result.exit_code == 0, result.output
+    assert "3 GEO samples" in result.stdout
+    assert 'characteristics_ch1 (age)\t2\t2\t40–62.5' in result.stdout
+
+
+@pytest.mark.parametrize("body", [
+    "",
+    "<html>No sample records</html>",
+    "^SAMPLE = GSM1\n!Sample_geo_accession = GSM2\n",
+    "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n",
+    "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n!sample_table_begin\nID_REF\tVALUE\n",
+])
+def test_show_samples_rejects_invalid_or_nonbrief_responses(monkeypatch, body):
+    _sample_replay(monkeypatch, body)
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", "--samples", "--json"])
+    assert result.exit_code == 1 and result.stdout == ""
+    assert json.loads(result.stderr)["error"]["kind"] == "upstream_failed"
+
+
+@pytest.mark.parametrize("curie", ["geo:GPL570", "geo:GSM1", "zenodo:123"])
+def test_show_samples_refuses_nonseries_before_transport(monkeypatch, curie):
+    _sample_replay(monkeypatch, "")
+    result = CliRunner().invoke(main, ["show", curie, "--samples", "--json"])
+    assert result.exit_code == 1 and result.stdout == ""
+    assert json.loads(result.stderr)["error"]["kind"] == "unsupported_id"

@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from decimal import Decimal
 
 from quarry.adapters import eutils
 from quarry.adapters.base import NO_TIME, Prepared
@@ -30,6 +33,11 @@ RELATION = re.compile(r"^!Series_relation = (?:SuperSeries of|SubSeries of): (GS
 TAXID = re.compile(r"^!Series_sample_taxid = ([0-9;]+)$", re.M)
 STRINGS = ("title", "summary", "taxon", "pdat", "bioproject", "ptechtype", "gpl")
 GPL_RELATIONS = frozenset({"Alternative to", "Affiliated with"})
+
+_ACCESSION = re.compile(r"GSM[1-9][0-9]*")
+_CHANNEL_FIELD = re.compile(r"(?:characteristics|source_name|molecule|organism)_ch[1-9][0-9]*")
+_CHARACTERISTIC_SEPARATOR = re.compile(r":(?:[ \t]+|$)")
+_DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
 
 
 def _plain(text: str) -> str:
@@ -179,6 +187,71 @@ def _parse_miniml(xml_text: str, expected_acc: str) -> tuple[ET.Element, str | N
     return platform, taxon, manufacturer
 
 
+def _sample_headers(text: str, series: str) -> Iterator[dict[tuple[str, str], set[str]]]:
+    seen: set[str] = set()
+    sample = None
+    confirmed = False
+    fields: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for line in text.splitlines():
+        if line.startswith("^"):
+            if sample is not None:
+                if not confirmed:
+                    raise UpstreamError(f"GEO {series}: {sample} lacks a matching sample accession")
+                yield fields
+            marker, _, sample = line.partition(" = ")
+            if marker != "^SAMPLE" or not _ACCESSION.fullmatch(sample) or sample in seen:
+                raise UpstreamError(f"GEO {series}: invalid or duplicate sample header")
+            seen.add(sample)
+            confirmed = False
+            fields = defaultdict(set)
+        elif line.lower().startswith(("!sample_table_", "!platform_table_")):
+            raise UpstreamError(f"GEO {series}: expected brief metadata without data tables")
+        elif sample is not None and line.startswith("!Sample_"):
+            field, _, value = line.removeprefix("!Sample_").partition(" = ")
+            value = value.strip()
+            if field == "geo_accession":
+                if value != sample:
+                    raise UpstreamError(f"GEO {series}: sample accession does not match {sample}")
+                confirmed = True
+            elif value and (field in {"platform_id", "type"} or _CHANNEL_FIELD.fullmatch(field)):
+                key = ""
+                if field.startswith("characteristics_"):
+                    parts = _CHARACTERISTIC_SEPARATOR.split(value, maxsplit=1)
+                    if len(parts) == 2 and parts[0].strip():
+                        key, value = parts[0].strip().casefold(), parts[1].strip()
+                if value:
+                    fields[field, key].add(value)
+
+    if sample is None:
+        raise UpstreamError(f"GEO {series}: response contains no brief sample records")
+    if not confirmed:
+        raise UpstreamError(f"GEO {series}: {sample} lacks a matching sample accession")
+    yield fields
+
+
+def _summarize_samples(text: str, series: str) -> dict:
+    counts: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
+    present: Counter[tuple[str, str]] = Counter()
+    sample_count = 0
+    for sample in _sample_headers(text, series):
+        sample_count += 1
+        for field, values in sample.items():
+            counts[field].update(values)
+            present[field] += 1
+
+    fields = []
+    for (field, key), values in sorted(counts.items()):
+        row = {"field": field, "sample_count": present[field, key], "distinct_count": len(values),
+               "value_counts": dict(sorted(values.items()))}
+        if key:
+            row["key"] = key
+            if all(_DECIMAL.fullmatch(value) for value in values):
+                ordered = sorted(row["value_counts"], key=Decimal)
+                row["numeric_range"] = {"min": ordered[0], "max": ordered[-1]}
+        fields.append(row)
+    return {"id": series, "resource": "geo", "sample_count": sample_count, "fields": fields}
+
+
 class Geo:
     match = "exact"
     filters = frozenset({"organism"})
@@ -227,6 +300,16 @@ class Geo:
         if f"!Series_geo_accession = {curie.local}" not in text:
             raise UpstreamError("geo brief: not the series' SOFT text")
         return summary, text
+
+    def samples(self, client: Client, curie: Curie) -> dict:
+        """Summarize the series' brief sample headers without requesting its description."""
+        kind, _ = _parse_geo_curie(curie)
+        if kind != "GSE":
+            raise QuarryError("unsupported_id", f"{curie}: --samples needs a GEO series (GSE)")
+        response = client.request(self.web, "GET", "acc.cgi", params={
+            "acc": curie.local, "targ": "gsm", "form": "text", "view": "brief",
+        })
+        return _summarize_samples(response.text, str(curie))
 
     @staticmethod
     def _series_result(summary: dict, text: str) -> Result:

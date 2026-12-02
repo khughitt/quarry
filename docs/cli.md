@@ -130,6 +130,24 @@ Term outputs carry release information and warnings. Obsolete terms may
 have a replacement or consideration list. Ancestors follow is_a and can
 include imported terms. Term search fails on a resource failure.
 
+## Screen a GEO series by its sample metadata
+
+```sh
+uv run quarry show geo:GSE24080 --samples --json
+```
+
+`--samples` accepts a GEO series accession. It requests GEO's brief sample
+headers, which lets you check available characteristics, sample counts and
+value distributions without retrieving the series description or expression
+tables. The pretty table shows the number of samples with each field, the
+number of distinct values and their frequencies or numeric range. JSON
+includes all value counts. Sample totals count GEO accessions. To determine
+donor coverage, inspect the submitted donor identifiers when present. A
+SuperSeries can share samples with its SubSeries.
+
+See the [sample metadata report](output.md#geo-sample-metadata-report) for
+counting rules. Empty or invalid responses fail with `upstream_failed`.
+
 ## List files and emit an acquisition request
 
 ```sh

@@ -13,6 +13,7 @@ from quarry import ids as idmod
 from quarry import search as search_mod
 from quarry import terms as terms_mod
 from quarry.adapters import base as adapter_base
+from quarry.adapters import geo
 from quarry.catalog import DATA_ROLES, Resource
 from quarry.commands._state import reports_errors, state
 from quarry.errors import QuarryError
@@ -108,16 +109,39 @@ def _pretty_record(result: Result) -> str:
     return "\n".join(lines)
 
 
+def _pretty_samples(report: dict) -> str:
+    lines = [f"{report['id']}\t{report['sample_count']} GEO samples",
+             "Field\tSamples\tDistinct values\tValues or range"]
+    for row in report["fields"]:
+        field = row["field"]
+        if "key" in row:
+            field += f" ({json.dumps(row['key'], ensure_ascii=False)[1:-1]})"
+        if bounds := row.get("numeric_range"):
+            values = f"{bounds['min']}–{bounds['max']}"
+        else:
+            values = ", ".join(f"{json.dumps(value, ensure_ascii=False)} × {count}"
+                               for value, count in row["value_counts"].items())
+        lines.append(f"{field}\t{row['sample_count']}\t{row['distinct_count']}\t{values}")
+    return "\n".join(lines)
+
+
 @click.command("show", context_settings=CONTEXT)
 @output_options
 @click.argument("curie")
+@click.option("--samples", is_flag=True, help="Summarize sample metadata for a GEO series.")
 @click.pass_context
 @reports_errors
-def show_command(ctx: click.Context, curie: str) -> None:
+def show_command(ctx: click.Context, curie: str, samples: bool) -> None:
     """Show one record."""
     env = context.open_env()
     parsed, owner = _owned(env, curie)
+    if samples and owner.id != "geo":
+        raise QuarryError("unsupported_id", f"{parsed}: --samples needs a GEO series (GSE)")
     with context.make_client(state(ctx).trace) as client:
+        if samples:
+            report = geo.make(owner).samples(client, parsed)
+            emit(ctx, report, _pretty_samples(report))
+            return
         result = adapter_base.make(owner).show(client, parsed)
     emit(ctx, result.as_dict(), _pretty_record(result))
 
