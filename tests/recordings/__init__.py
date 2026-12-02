@@ -6,6 +6,7 @@ __all__ = [
     "cdaw_cme",
     "cdaweb",
     "common",
+    "doi",
     "donki",
     "ena",
     "europepmc",

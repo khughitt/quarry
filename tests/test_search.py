@@ -124,7 +124,7 @@ def test_show_routes_by_prefix_owner(catalog):
     assert out.exit_code == 0 and json.loads(out.stdout)["id"] == "alpha:GSE5"
 
 
-@pytest.mark.parametrize("curie, kind", [("doi:10.1000/x", "no_owner"), ("onto:0008150", "unsupported_role"), ("GSE5", "ambiguous_id")])
+@pytest.mark.parametrize("curie, kind", [("orcid:0000-0002-1825-0097", "no_owner"), ("onto:0008150", "unsupported_role"), ("GSE5", "ambiguous_id")])
 def test_show_refusals(catalog, curie, kind):
     out = invoke("show", curie)
     assert out.exit_code == 1 and json.loads(out.stderr)["error"]["kind"] == kind

@@ -1,0 +1,33 @@
+[
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [],
+   "url": "https://doi.org/10.5281/zenodo.21628233"
+  },
+  "response": {
+   "body": "<html><head><title>Handle Redirect</title></head>\n<body><a href=\"https://data.crosscite.org/10.5281%2Fzenodo.21628233\">https://data.crosscite.org/10.5281%2Fzenodo.21628233</a></body></html>",
+   "headers": {
+    "content-type": "text/html;charset=utf-8",
+    "location": "https://data.crosscite.org/10.5281%2Fzenodo.21628233"
+   },
+   "status": 302
+  }
+ },
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [],
+   "url": "https://data.crosscite.org/10.5281%2Fzenodo.21628233"
+  },
+  "response": {
+   "body": "{\n  \"type\": \"dataset\",\n  \"id\": \"https://doi.org/10.5281/zenodo.21628233\",\n  \"categories\": [\n    \"segmentation\",\n    \"nnU-Net\",\n    \"Spinal-Multiple-Myeloma-SEG\",\n    \"Multiple Myeloma\",\n    \"Deep Learning\"\n  ],\n  \"language\": \"en\",\n  \"author\": [\n    {\n      \"family\": \"Nohel\",\n      \"given\": \"Michal\"\n    },\n    {\n      \"family\": \"Valek\",\n      \"given\": \"Vlastimil\"\n    },\n    {\n      \"family\": \"Krej\u010d\u00ed\",\n      \"given\": \"Kate\u0159ina\"\n    },\n    {\n      \"family\": \"Jakubicek\",\n      \"given\": \"Roman\"\n    },\n    {\n      \"family\": \"Dost\u00e1l\",\n      \"given\": \"Marek\"\n    },\n    {\n      \"family\": \"Chmelik\",\n      \"given\": \"Jiri\"\n    }\n  ],\n  \"issued\": {\n    \"date-parts\": [\n      [\n        2026,\n        7,\n        27\n      ]\n    ]\n  },\n  \"abstract\": \"Spinal-Multiple-Myeloma-SEG \u2013 Trabecular Bone Segmentation Extension\\n\\nThis Zenodo record contains expert-validated voxel-wise segmentation masks of the trabecular compartment of lumbar vertebral bodies in dual-energy CT examinations of patients with multiple myeloma.\\n\\nThe release extends the publicly available Spinal-Multiple-Myeloma-SEG dataset hosted by The Cancer Imaging Archive (TCIA): https://doi.org/10.7937/k4qv-hh78.\\n\\nRelated Publications\\n\\nThis dataset extension and its annotation methodology are described in an open-access publication in Machine Learning for Biomedical Imaging (MELBA):\\n\\nRead the dataset extension publication: https://doi.org/10.59275/j.melba.2026-d741.\\n\\nThe original Spinal-Multiple-Myeloma-SEG dataset, including its preparation and annotation workflow, is described in an accompanying open-access publication in Scientific Data (Nature Portfolio):\\n\\nRead the original dataset publication: https://doi.org/10.1038/s41597-026-08061-x.\\n\\nDataset Description\\n\\nThe extension provides trabecular bone segmentation masks in both DICOM-SEG and NIfTI formats. Labels correspond to individual lumbar vertebrae (L1-L5 and L6 when present).\\n\\nThe dataset contains segmentation masks from 71 of the 72 CT examinations included in the original Spinal-Multiple-Myeloma-SEG dataset. One examination was not annotated because the available CT acquisition did not include the lumbar spine region required for trabecular compartment segmentation.\\n\\nThe annotations were generated using a pretrained nnU-Net model, followed by manual expert correction and radiological quality control. The released masks preserve the original CT image geometry and are suitable for machine learning development, segmentation benchmarking, and quantitative vertebral bone analysis.\\n\\nCitation\\n\\nIf you use this dataset extension in your research, please cite both the associated publication in Machine Learning for Biomedical Imaging (MELBA) and the original dataset publication in Scientific Data (Nature Portfolio), as well as the original Spinal-Multiple-Myeloma-SEG dataset hosted by The Cancer Imaging Archive (TCIA):\\n\\nMELBA publication (dataset extension): https://doi.org/10.59275/j.melba.2026-d741\\n\\nScientific Data publication (original dataset): https://doi.org/10.1038/s41597-026-08061-x\\n\\nTCIA dataset: https://doi.org/10.7937/k4qv-hh78\\n\\nWe also encourage citing this Zenodo record to acknowledge the specific dataset extension and its version used in your work.\\n\\nDocumentation\\n\\nDataset organization, label definitions, and usage instructions are provided in the accompanying README file.\\n\\nAssociated TCIA collection: Spinal-Multiple-Myeloma-SEG.\",\n  \"DOI\": \"10.5281/ZENODO.21628233\",\n  \"publisher\": \"Brno University of Technology\",\n  \"title\": \"Spinal-Multiple-Myeloma-SEG: Trabecular Bone Segmentation Extension\",\n  \"URL\": \"https://zenodo.org/doi/10.5281/zenodo.21628233\",\n  \"copyright\": \"Creative Commons Attribution 4.0 International\",\n  \"version\": \"1.0.0\"\n}",
+   "headers": {
+    "content-type": "application/vnd.citationstyles.csl+json; charset=utf-8"
+   },
+   "status": 200
+  }
+ }
+]

@@ -117,4 +117,17 @@ Pitfalls:
 - fullTextXML serves the PMC open-access subset; non-OA records have returned generic HTTP 500 rather than 404. Handling: list XML only with open_access=Y, in_epmc=Y and an unversioned validated PMCID; never probe article bytes; metadata is not an uptime guarantee.
 - The file inventory covers only hosted PMC XML, not every article copy or asset. Handling: empty files means no eligible PMC XML route; do not infer no full text elsewhere or advertise preprint XML, publisher PDFs, supplements or books.
 - Literal equivalence across Europe PMC tokenization is not established. Handling: disable synonym expansion, report match: expanded and refuse --exact; --native preserves provider query syntax.
+
+### DOI registration metadata (`doi`)
+
+Roles: knowledgebase. Prefixes: `doi`.
+
+Routes:
+
+- rest `https://doi.org`: every 0.35 s; no total
+
+Pitfalls:
+
+- DOI registration metadata is available by exact identifier. Handling: use quarry show doi:<doi>; search is unavailable and files has no payload locators.
+- the resolver redirects to agency services, and DOI case can differ in the response. Handling: follow HTTPS metadata redirects to Crossref and DataCite, then verify CSL JSON and match the DOI with ASCII case folding and preserve the agency spelling in the result.
 <!-- quarry:resources end -->

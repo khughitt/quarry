@@ -87,7 +87,7 @@ def test_domain_notes_skip_included_resources(synthetic):
     helio_notes = skills.render_notes(real, "heliophysics")
     for rid in ("vso", "jsoc", "cdaweb", "hek", "helioviewer", "donki", "hpde", "spase", "goes-class", "ads", "arxiv"):
         assert f"(`{rid}`)" in helio_notes
-    for core_rid in ("zenodo", "figshare", "pubmed", "europepmc"):
+    for core_rid in ("zenodo", "figshare", "pubmed", "europepmc", "doi"):
         assert f"(`{core_rid}`)" not in helio_notes
 
 

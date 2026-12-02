@@ -55,6 +55,7 @@ SOAR_SAMPLE_CURIE = Curie("soar", "solo_L1_eui-fsi304-image-short_20250115T00001
 HPDE_OMNI_CURIE = Curie("spase", "NASA/NumericalData/OMNI/HighResolutionObservations/Version2/PT1M")
 HPDE_SPDF_CURIE = Curie("spase", "SMWG/Repository/NASA/GSFC/SPDF")
 ADS_PROBE = Query(phrases=("Atmospheric Imaging Assembly",), limit=1)
+DOI_SAMPLE_CURIE = Curie("doi", "10.1002/rmv.2424")
 ARXIV_SAMPLE_CURIE = Curie("arxiv", "2108.02624v2")
 
 
@@ -309,6 +310,7 @@ PROBES: dict[tuple[str, str], Probe] = {
     ("ena", "https://www.ebi.ac.uk/ena/taxonomy/rest"):
         search_one(Query(phrases=("myeloma",), filters={"organism": "Mus musculus"}, limit=1)),
     ("biostudies", "https://www.ebi.ac.uk/biostudies/api/v1"): search_one(SMOLDERING),
+    ("doi", "https://doi.org"): show(DOI_SAMPLE_CURIE),
     ("zenodo", "https://zenodo.org/api"): search_one(MYELOMA_SINCE),
     ("figshare", "https://api.figshare.com/v2"): search_one(MYELOMA_SINCE),
     ("pubmed", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"): search_one(SMOLDERING),

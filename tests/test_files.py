@@ -116,7 +116,7 @@ def test_files_acquisition_is_the_kernel_request(catalog, monkeypatch):
     assert out.exit_code == 1 and json.loads(out.stderr)["error"]["kind"] == "no_files"
 
 
-@pytest.mark.parametrize("curie, kind", [("doi:10.1000/x", "no_owner"), ("onto:0008150", "unsupported_role"), ("GSE5", "ambiguous_id")])
+@pytest.mark.parametrize("curie, kind", [("orcid:0000-0002-1825-0097", "no_owner"), ("onto:0008150", "unsupported_role"), ("GSE5", "ambiguous_id")])
 def test_files_refusals_match_show(catalog, curie, kind):
     out = invoke("files", curie)
     assert out.exit_code == 1 and json.loads(out.stderr)["error"]["kind"] == kind

@@ -1,0 +1,24 @@
+id = "doi"
+name = "DOI registration metadata"
+roles = ["knowledgebase"]
+prefixes = ["doi"]
+bare_normalize = false
+adapter = "quarry.adapters.doi"
+
+[[routes]]
+kind = "rest"
+url = "https://doi.org"
+min_interval = 0.35
+service = "doi.org"
+auth = "none"
+reports_total = false
+
+[[pitfalls]]
+summary = "DOI registration metadata is available by exact identifier"
+handling = "use quarry show doi:<doi>; search is unavailable and files has no payload locators"
+evidence = "https://www.crossref.org/documentation/retrieve-metadata/content-negotiation/"
+
+[[pitfalls]]
+summary = "the resolver redirects to agency services, and DOI case can differ in the response"
+handling = "follow HTTPS metadata redirects to Crossref and DataCite, then verify CSL JSON and match the DOI with ASCII case folding and preserve the agency spelling in the result"
+evidence = "https://support.datacite.org/docs/datacite-content-resolver"
