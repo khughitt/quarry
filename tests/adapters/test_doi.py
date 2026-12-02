@@ -26,7 +26,7 @@ def install_transport(monkeypatch, handler):
     monkeypatch.setattr(context, "make_client", lambda trace: replay_client(httpx.MockTransport(handler)))
 
 
-def test_show_preserves_doi_punctuation_and_only_emits_bibliographic_fields(monkeypatch):
+def test_show_preserves_agency_doi_spelling_and_only_emits_bibliographic_fields(monkeypatch):
     def handle(request):
         assert request.method == "GET" and request.headers["accept"] == MEDIA
         if request.url.host == "doi.org":
@@ -44,7 +44,7 @@ def test_show_preserves_doi_punctuation_and_only_emits_bibliographic_fields(monk
     out = invoke("show", f"doi:{DOI}")
     assert out.exit_code == 0, out.stderr
     assert json.loads(out.stdout) == {
-        "id": "doi:10.1000/ab/c?d#e", "resource": "doi", "kind": "publication",
+        "id": "doi:10.1000/aB/C?D#E", "resource": "doi", "kind": "publication",
         "title": "Metadata title", "summary": "Test journal", "date": "2020-02",
         "xrefs": [], "domain_fields": {"core": {"publisher": "Test publisher"}},
     }
@@ -97,6 +97,24 @@ def test_show_distinguishes_missing_agency_metadata_from_unregistered_doi(monkey
     out = invoke("show", f"doi:{DOI}")
     assert out.exit_code == 1
     assert json.loads(out.stderr)["error"]["kind"] == "metadata_unavailable"
+
+
+def test_show_reports_crossref_503_after_retries(monkeypatch):
+    agency_attempts = []
+
+    def handle(request):
+        if str(request.url) == RESOLVER:
+            return httpx.Response(302, headers={"Location": CROSSREF})
+        assert str(request.url) == CROSSREF
+        agency_attempts.append(request)
+        return httpx.Response(503, text="Service unavailable")
+
+    install_transport(monkeypatch, handle)
+    out = invoke("show", f"doi:{DOI}")
+    assert out.exit_code == 1 and out.stdout == ""
+    error = json.loads(out.stderr)["error"]
+    assert error["kind"] == "upstream_failed" and "HTTP 503" in error["detail"]
+    assert len(agency_attempts) > 1
 
 
 def test_show_reports_transport_failure(monkeypatch):

@@ -1,6 +1,5 @@
 """Resolve DOI registration metadata through Crossref and DataCite CSL JSON."""
 from datetime import date
-from threading import Lock
 from urllib.parse import quote
 
 import httpx
@@ -19,7 +18,6 @@ __all__ = ["make"]
 _CSL_JSON = "application/vnd.citationstyles.csl+json"
 _AGENCY_HOSTS = frozenset({"api.crossref.org", "data.crosscite.org"})
 _ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
-_LOOKUP = Lock()
 _SEARCH_REFUSAL = "doi has no search; use quarry show doi:<doi>"
 # Crossref's transform can retain its own type names alongside CSL names.
 _PUBLICATION_TYPES = frozenset({
@@ -93,9 +91,8 @@ class _DoiAdapter:
         if suffix in (".", ".."):
             path = f"{prefix}/{suffix.replace('.', '%2E')}"
         try:
-            with _LOOKUP:
-                response = client.request(self.route, "GET", path, headers={"Accept": _CSL_JSON},
-                                          accept=frozenset({404, 406}), check_redirect=_check_redirect)
+            response = client.request(self.route, "GET", path, headers={"Accept": _CSL_JSON},
+                                      accept=frozenset({404, 406}), check_redirect=_check_redirect)
         except UpstreamError as error:
             if error.status_code == 429:
                 raise QuarryError("rate_limited", error.detail) from None
@@ -116,7 +113,7 @@ class _DoiAdapter:
 
         publisher = _text(body.get("publisher"))
         return Result(
-            id=f"doi:{requested}", resource=self.resource.id,
+            id=f"doi:{returned}", resource=self.resource.id,
             kind=_kind(body.get("type")),
             title=_text(body.get("title")) or "",
             date=_issued(body.get("issued")), summary=_text(body.get("container-title")),

@@ -129,5 +129,5 @@ Routes:
 Pitfalls:
 
 - DOI registration metadata is available by exact identifier. Handling: use quarry show doi:<doi>; search is unavailable and files has no payload locators.
-- the resolver redirects to agency services, and DOI case can differ in the response. Handling: follow HTTPS metadata redirects to Crossref and DataCite, then verify CSL JSON and match the DOI with ASCII case folding.
+- the resolver redirects to agency services, and DOI case can differ in the response. Handling: follow HTTPS metadata redirects to Crossref and DataCite, then verify CSL JSON and match the DOI with ASCII case folding and preserve the agency spelling in the result.
 <!-- quarry:resources end -->

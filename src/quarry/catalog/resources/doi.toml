@@ -20,5 +20,5 @@ evidence = "https://www.crossref.org/documentation/retrieve-metadata/content-neg
 
 [[pitfalls]]
 summary = "the resolver redirects to agency services, and DOI case can differ in the response"
-handling = "follow HTTPS metadata redirects to Crossref and DataCite, then verify CSL JSON and match the DOI with ASCII case folding"
+handling = "follow HTTPS metadata redirects to Crossref and DataCite, then verify CSL JSON and match the DOI with ASCII case folding and preserve the agency spelling in the result"
 evidence = "https://support.datacite.org/docs/datacite-content-resolver"

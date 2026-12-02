@@ -16,9 +16,9 @@ uv run quarry show doi:10.5281/zenodo.21628233 --json
 
 The `doi` resource requests CSL JSON from doi.org and follows HTTPS metadata
 redirects to Crossref and DataCite. The returned DOI must match after ASCII
-case folding. Quarry emits the folded DOI with its punctuation intact. The
-CSL title, issued date (at the supplied precision), container title, and
-publisher appear as `title`, `date`, `summary`, and
+case folding. Quarry emits the agency’s DOI spelling with case and punctuation
+intact. The CSL title, issued date (at the supplied precision), container
+title, and publisher appear as `title`, `date`, `summary`, and
 `domain_fields.core.publisher` when available. Datasets use kind `dataset`,
 bibliographic publication types use `publication`, and other works use
 `record`. Abstracts are omitted. The pinned DOI scheme currently rejects

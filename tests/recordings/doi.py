@@ -17,7 +17,7 @@ def show_crossref(adapter, client):
 
 def show_datacite(adapter, client):
     record = adapter.show(client, DATACITE)
-    assert record.id == str(DATACITE) and record.date == "2026-07-27"
+    assert record.id == "doi:10.5281/ZENODO.21628233" and record.date == "2026-07-27"
     assert record.kind == "dataset"
     assert record.title and record.domain_fields["core"]["publisher"]
     return record
