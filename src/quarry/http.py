@@ -52,8 +52,9 @@ PROCESS_THROTTLE = Throttle(SystemClock())
 
 
 class UpstreamError(QuarryError):
-    def __init__(self, detail: str):
+    def __init__(self, detail: str, *, status_code: int | None = None):
         super().__init__("upstream_failed", detail)
+        self.status_code = status_code
 
 
 class MissingKeyError(QuarryError):
@@ -147,7 +148,8 @@ class Client:
             self._trace(line)
 
     def _send(self, route: Route, request: httpx.Request, shown: str, key: str | None, interval: float,
-              credentials: dict[str, str], caller_headers: dict[str, str]) -> httpx.Response:
+              credentials: dict[str, str], caller_headers: dict[str, str],
+              check_redirect: Callable[[httpx.URL], None] | None) -> httpx.Response:
         """Send, following GET and HEAD redirects. Every hop waits on the throttle and is traced,
         redacted. Each hop is a fresh request preserving the method: on the original origin it
         carries the credential header and the key parameter again; a hop elsewhere carries neither."""
@@ -161,7 +163,12 @@ class Client:
                 return response
             if request.method not in ("GET", "HEAD"):
                 raise UpstreamError(f"{request.method} {shown}: redirected; quarry follows redirects for GET and HEAD only")
-            target = request.url.join(response.headers["Location"])
+            location = response.headers.get("Location")
+            if not location:
+                raise UpstreamError(f"{shown}: redirect missing Location")
+            target = request.url.join(location)
+            if check_redirect is not None:
+                check_redirect(target)
             same = _origin(target) == origin
             if route.key_param:
                 target = _with_key_param(target, route.key_param, key if same else None)
@@ -175,9 +182,11 @@ class Client:
     def request(self, route: Route, method: str, url: str, *, params: Mapping | None = None,
                 headers: Mapping[str, str] | None = None, content: bytes | None = None,
                 json: object = None, data: Mapping | None = None,
-                accept: frozenset[int] = frozenset()) -> httpx.Response:
+                accept: frozenset[int] = frozenset(),
+                check_redirect: Callable[[httpx.URL], None] | None = None) -> httpx.Response:
         """`accept` names error statuses the caller reads itself (a 404 that means not found);
-        every other 4xx/5xx is an upstream failure."""
+        every other 4xx/5xx is an upstream failure. A redirect check may refuse a target
+        before any request is sent to it."""
         if sum(body is not None for body in (content, json, data)) > 1:
             raise ValueError("pass at most one of content, json and data")
         if route.key_scheme is not None:
@@ -215,7 +224,7 @@ class Client:
             request = self._http.build_request(method, full, params=req_params, content=content,
                                                json=json, data=data, headers=request_headers)
             try:
-                response = self._send(route, request, shown, key, interval, credentials, caller_headers)
+                response = self._send(route, request, shown, key, interval, credentials, caller_headers, check_redirect)
             except (httpx.TransportError, httpx.DecodingError) as error:
                 self._log(f"{method} {shown} -> {type(error).__name__}")
                 if attempt == MAX_ATTEMPTS:
@@ -226,10 +235,12 @@ class Client:
                 delay = _retry_after(response)
                 if delay is not None and delay > WAIT_BUDGET:
                     raise UpstreamError(f"{method} {shown}: HTTP {response.status_code}, asked to wait "
-                                        f"{delay:.0f} s, beyond the {WAIT_BUDGET:.0f} s budget")
+                                        f"{delay:.0f} s, beyond the {WAIT_BUDGET:.0f} s budget",
+                                        status_code=response.status_code)
                 sleep(delay if delay is not None else 2 ** (attempt - 1))
                 continue
             if response.status_code >= 400 and response.status_code not in accept:
-                raise UpstreamError(f"{method} {shown}: HTTP {response.status_code}")
+                raise UpstreamError(f"{method} {shown}: HTTP {response.status_code}",
+                                    status_code=response.status_code)
             return response
         raise AssertionError("unreachable: the last attempt returns or raises")

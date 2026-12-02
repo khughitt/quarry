@@ -25,8 +25,8 @@ Plain `show` emits one record. Search results use the same record structure.
 
 Primary IDs and cross-references use canonical prefixes. Invalid primary
 metadata causes `upstream_failed`. Provider-specific interpretation belongs
-to the reporting adapter. Literature availability keys live under
-`domain_fields.core`.
+to the reporting adapter. Literature availability keys and the optional DOI
+registration metadata `publisher` string live under `domain_fields.core`.
 
 Biology metadata uses `domain_fields.biology`. Its optional `organism` is
 provider organism-name text, optional `taxon` is an ncbitaxon CURIE, and

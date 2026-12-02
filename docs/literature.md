@@ -1,11 +1,35 @@
-# Literature indexes
+# Literature metadata
 
 Type: guide, data model; document types 1. Publication metadata and availability
-fields are currently unversioned. This covers PubMed and Europe PMC (with
-eligible hosted PMC full-text locators) as well as NASA ADS and arXiv
-(metadata-only search and lookup). The [CLI guide](cli.md) covers shared
+fields are currently unversioned. This covers DOI registration metadata,
+PubMed and Europe PMC (with eligible hosted PMC full-text locators), and NASA
+ADS and arXiv (metadata-only search and lookup). The [CLI guide](cli.md) covers shared
 commands, and the [JSON model](output.md) defines record, coverage and file
 envelopes.
+
+## Look up DOI registration metadata
+
+```sh
+uv run quarry show doi:10.1002/rmv.2424 --json
+uv run quarry show doi:10.5281/zenodo.21628233 --json
+```
+
+The `doi` resource requests CSL JSON from doi.org and follows HTTPS metadata
+redirects to Crossref and DataCite. The returned DOI must match after ASCII
+case folding. Quarry emits the folded DOI with its punctuation intact. The
+CSL title, issued date (at the supplied precision), container title, and
+publisher appear as `title`, `date`, `summary`, and
+`domain_fields.core.publisher` when available. Abstracts are omitted.
+`files` returns an empty inventory, and `search --in doi` directs callers to
+`show`. [Crossref content negotiation](https://www.crossref.org/documentation/retrieve-metadata/content-negotiation/),
+[DataCite content negotiation](https://support.datacite.org/docs/datacite-content-resolver).
+
+| Error kind | Meaning |
+| --- | --- |
+| `not_found` | doi.org returned 404 for the identifier. |
+| `metadata_unavailable` | The resolver did not route to a supported metadata service, or the service supplied no CSL JSON representation. |
+| `rate_limited` | The service returned HTTP 429 and the shared retry policy could not complete the lookup. |
+| `upstream_failed` | The request failed, or the CSL JSON was malformed or failed DOI verification. |
 
 ## Find a publication and select a representation
 

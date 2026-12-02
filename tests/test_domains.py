@@ -23,7 +23,7 @@ HELIO_DECLARED = [
     "hpde", "spase", "goes-class",
     "ads", "arxiv",
 ]
-CORE_RESOURCES = ["zenodo", "figshare", "pubmed", "europepmc"]
+CORE_RESOURCES = ["zenodo", "figshare", "pubmed", "europepmc", "doi"]
 HELIO_EFFECTIVE = [*HELIO_DECLARED, *CORE_RESOURCES]
 
 
@@ -36,7 +36,7 @@ def test_search_sets_and_effective_resources():
     assert CAT.search_set("biology") == ["geo", "ena", "biostudies", "zenodo", "figshare"]
     assert CAT.search_set("heliophysics") == ["vso", "cdaweb", "hek", "zenodo", "figshare"]
     assert CAT.effective_resources("biology") == ["geo", "ena", "biostudies", "go", "uberon", "ncbitaxon",
-                                                  "zenodo", "figshare", "pubmed", "europepmc"]
+                                                  "zenodo", "figshare", "pubmed", "europepmc", "doi"]
     assert CAT.effective_resources("heliophysics") == HELIO_EFFECTIVE
     assert CAT.domain_filters("heliophysics") == {"during", "at", "instrument", "observatory", "measurement"}
     helio = CAT.domains["heliophysics"]
@@ -45,7 +45,7 @@ def test_search_sets_and_effective_resources():
     assert {rid: CAT.resources[rid].roles for rid in CAT.effective_resources("biology")} == {
         "biostudies": ("repository",), "ena": ("repository",), "figshare": ("repository",), "geo": ("repository",),
         "europepmc": ("literature-index",), "pubmed": ("literature-index",), "zenodo": ("repository",),
-        "go": ("ontology",), "uberon": ("ontology",), "ncbitaxon": ("ontology",)}
+        "doi": ("knowledgebase",), "go": ("ontology",), "uberon": ("ontology",), "ncbitaxon": ("ontology",)}
 
 
 def test_resource_outside_shipped_lenses_coexists_with_exact_inventories(tmp_path, monkeypatch):
@@ -60,9 +60,9 @@ def test_resource_outside_shipped_lenses_coexists_with_exact_inventories(tmp_pat
     monkeypatch.setattr(context, "CATALOG_ROOT", cat_root)
     cat = catalog_mod.load(cat_root)
     assert "extra" in cat.resources
-    assert cat.effective_resources("core") == ["zenodo", "figshare", "pubmed", "europepmc"]
+    assert cat.effective_resources("core") == ["zenodo", "figshare", "pubmed", "europepmc", "doi"]
     assert cat.effective_resources("biology") == ["geo", "ena", "biostudies", "go", "uberon", "ncbitaxon",
-                                                  "zenodo", "figshare", "pubmed", "europepmc"]
+                                                  "zenodo", "figshare", "pubmed", "europepmc", "doi"]
     assert cat.effective_resources("heliophysics") == HELIO_EFFECTIVE
     assert catalog_mod.check(cat, context.load_unchecked().registry, modules=[]) == []
 
@@ -125,8 +125,8 @@ def test_domains_list_shows_all_domains_with_their_resources():
     rows = {d["id"]: d for d in json.loads(out.stdout)["domains"]}
     assert set(rows) == {"biology", "core", "heliophysics"}
     assert rows["biology"]["resources"] == ["geo", "ena", "biostudies", "go", "uberon", "ncbitaxon",
-                                            "zenodo", "figshare", "pubmed", "europepmc"]
-    assert rows["core"]["resources"] == ["zenodo", "figshare", "pubmed", "europepmc"] and rows["core"]["beliefs_contract"] is None
+                                            "zenodo", "figshare", "pubmed", "europepmc", "doi"]
+    assert rows["core"]["resources"] == ["zenodo", "figshare", "pubmed", "europepmc", "doi"] and rows["core"]["beliefs_contract"] is None
     assert rows["heliophysics"]["resources"] == HELIO_EFFECTIVE
     assert rows["heliophysics"]["includes"] == ["core"] and rows["heliophysics"]["beliefs_contract"] is None
 

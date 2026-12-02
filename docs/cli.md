@@ -31,7 +31,8 @@ owning resource.
 Core defaults to Zenodo and figshare. Biology adds GEO, ENA and BioStudies.
 Heliophysics adds VSO, CDAWeb and HEK. Literature indexes (PubMed, Europe PMC,
 NASA ADS and arXiv) are selected with `--in`. Resource inspection reports
-roles, routes, service limits and pitfalls. The shipped
+roles, routes, service limits and pitfalls. Use `quarry show doi:<doi>` for
+[DOI registration metadata](literature.md#look-up-doi-registration-metadata). The shipped
 [core](../skills/quarry/SKILL.md#resource-notes),
 [biology](../skills/quarry-biology/SKILL.md#resource-notes) and
 [heliophysics](../skills/quarry-heliophysics/SKILL.md#resource-notes) notes

@@ -7,6 +7,7 @@ __all__ = [
     "biostudies",
     "cdaw_cme",
     "cdaweb",
+    "doi",
     "donki",
     "ena",
     "europepmc",
