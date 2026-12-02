@@ -8,6 +8,7 @@ import pytest
 from quarry import catalog as catalog_mod
 from quarry.adapters import eutils
 from quarry.errors import QuarryError
+from quarry.http import Client
 from quarry.query import Query
 from quarry.testing import replay_client
 
@@ -130,6 +131,15 @@ def test_esummary_reports_ncbi_text_when_splitting_cannot_help(requested, messag
     assert len(seen) == 1
 
 
+def test_esummary_redacts_credentials_echoed_in_ncbi_error_text():
+    message = "Invalid API key: test+key 1 (test%2Bkey%201, test%2Bkey+1)"
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json={"eutilsresult": {"ERROR": message}}))
+    with Client(transport=transport, environ={"NCBI_API_KEY": "test+key 1"}) as client:
+        with pytest.raises(QuarryError) as caught:
+            eutils.esummary(client, ROUTE, "gds", ["7"])
+    assert caught.value.detail == "eutils result: Invalid API key: REDACTED (REDACTED, REDACTED)"
+
+
 def test_esummary_one_is_none_for_an_unknown_uid():
     _, client = service(0, [], {"1": {"uid": "1", "error": "cannot get document summary"}, "2": {"uid": "2", "title": "x"}})
     assert eutils.esummary_one(client, ROUTE, "pubmed", "1") is None
@@ -174,3 +184,12 @@ def test_esearch_error_is_an_upstream_error_carrying_ncbi_text():
     with pytest.raises(QuarryError) as caught:
         eutils.esearch(client, ROUTE, "gds", "t", None)
     assert caught.value.kind == "upstream_failed" and caught.value.detail == "eutils esearch: Invalid query syntax near x"
+
+
+def test_esearch_redacts_an_echoed_key_from_its_error_result():
+    body = {"esearchresult": {"ERROR": "Invalid API key: test-key"}}
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=body))
+    with Client(transport=transport, environ={"NCBI_API_KEY": "test-key"}) as client:
+        with pytest.raises(QuarryError) as caught:
+            eutils.esearch(client, ROUTE, "gds", "t", None)
+    assert caught.value.detail == "eutils esearch: Invalid API key: REDACTED"
