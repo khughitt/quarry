@@ -1,0 +1,42 @@
+[
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [
+    [
+     "cursorMark",
+     "*"
+    ],
+    [
+     "format",
+     "json"
+    ],
+    [
+     "pageSize",
+     "100"
+    ],
+    [
+     "query",
+     "DOI:\"10.1002/rmv-2424\""
+    ],
+    [
+     "resultType",
+     "lite"
+    ],
+    [
+     "synonym",
+     "false"
+    ]
+   ],
+   "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+  },
+  "response": {
+   "body": "{\"version\":\"6.9\",\"hitCount\":0,\"request\":{\"queryString\":\"DOI:\\\"10.1002/rmv-2424\\\"\",\"resultType\":\"lite\",\"cursorMark\":\"*\",\"pageSize\":100,\"sort\":\"\",\"synonym\":false},\"resultList\":{\"result\":[]}}",
+   "headers": {
+    "content-type": "application/json;charset=UTF-8"
+   },
+   "status": 200
+  }
+ }
+]

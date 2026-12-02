@@ -67,7 +67,7 @@ def test_compile_phrases_dates_and_native():
     assert europepmc.compile_query(Query(phrases=("a:b (c-d) + e/f",))) == '("a:b (c-d) + e/f")'
 
 
-def test_doi_search_checks_every_candidate_page():
+def test_synthetic_uppercase_doi_search_checks_every_candidate_page():
     request = Query(doi="10.1002/RMV.2424")
     near = {**DOC, "doi": "10.1002/rmv-2424"}
     hit = {**DOC, "id": "36708022", "pmid": "36708022", "doi": "10.1002/rmv.2424"}
@@ -353,7 +353,8 @@ def test_resource_exposes_prefixes_route_and_pitfalls():
 
 
 @pytest.mark.parametrize("name", ["search-technical", "search-pages", "show-oa", "show-non-oa", "show-preprint",
-                                   "show-missing", "files-oa", "files-non-oa"])
+                                   "show-missing", "files-oa", "files-non-oa", "doi-lowercase", "doi-near-miss",
+                                   "doi-unregistered"])
 def test_recorded_scenarios_replay_without_remaining_exchanges(name):
     from tests.recordings.europepmc import SCENARIOS
 

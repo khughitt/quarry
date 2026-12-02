@@ -1,0 +1,42 @@
+[
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [
+    [
+     "cursorMark",
+     "*"
+    ],
+    [
+     "format",
+     "json"
+    ],
+    [
+     "pageSize",
+     "100"
+    ],
+    [
+     "query",
+     "DOI:\"10.1002/rmv.2424\""
+    ],
+    [
+     "resultType",
+     "lite"
+    ],
+    [
+     "synonym",
+     "false"
+    ]
+   ],
+   "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+  },
+  "response": {
+   "body": "{\"version\":\"6.9\",\"hitCount\":1,\"request\":{\"queryString\":\"DOI:\\\"10.1002/rmv.2424\\\"\",\"resultType\":\"lite\",\"cursorMark\":\"*\",\"pageSize\":100,\"sort\":\"\",\"synonym\":false},\"resultList\":{\"result\":[{\"id\":\"36708022\",\"source\":\"MED\",\"pmid\":\"36708022\",\"doi\":\"10.1002/rmv.2424\",\"title\":\"Inflammatory and vascular biomarkers in post-COVID-19 syndrome: A systematic review and meta-analysis of over 20 biomarkers.\",\"authorString\":\"Yong SJ, Halim A, Halim M, Liu S, Aljeldah M, Al Shammari BR, Alwarthan S, Alhajri M, Alawfi A, Alshengeti A, Khamis F, Alsalman J, Alshukairi AN, Abukhamis NA, Almaghrabi FS, Almuthree SA, Alsulaiman AM, Alshehail BM, Alfaraj AH, Alhawaj SA, Mohapatra RK, Rabaan AA.\",\"journalTitle\":\"Rev Med Virol\",\"issue\":\"2\",\"journalVolume\":\"33\",\"pubYear\":\"2023\",\"journalIssn\":\"1052-9276; 1099-1654; \",\"pageInfo\":\"e2424\",\"pubType\":\"meta-analysis; systematic review; journal article\",\"isOpenAccess\":\"N\",\"inEPMC\":\"N\",\"inPMC\":\"N\",\"citedByCount\":80,\"hasReferences\":\"Y\",\"hasTextMinedTerms\":\"Y\",\"hasDbCrossReferences\":\"N\",\"hasPDF\":\"N\",\"hasBook\":\"N\",\"hasSuppl\":\"N\",\"hasLabsLinks\":\"Y\",\"hasTMAccessionNumbers\":\"N\",\"firstPublicationDate\":\"2023-01-27\",\"firstIndexDate\":\"2023-01-29\"}]}}",
+   "headers": {
+    "content-type": "application/json;charset=UTF-8"
+   },
+   "status": 200
+  }
+ }
+]

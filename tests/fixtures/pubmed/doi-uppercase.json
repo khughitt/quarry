@@ -1,0 +1,53 @@
+[
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [
+    [
+     "db",
+     "pubmed"
+    ],
+    [
+     "retmax",
+     "10000"
+    ],
+    [
+     "retmode",
+     "json"
+    ],
+    [
+     "retstart",
+     "0"
+    ],
+    [
+     "term",
+     "\"10.1002/RMV.2424\"[aid]"
+    ]
+   ],
+   "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+  },
+  "response": {
+   "body": "{\"header\":{\"type\":\"esearch\",\"version\":\"0.3\"},\"esearchresult\":{\"count\":\"1\",\"retmax\":\"1\",\"retstart\":\"0\",\"idlist\":[\"36708022\"],\"translationset\":[],\"querytranslation\":\"\\\"10.1002/RMV.2424\\\"[Publisher ID]\",\"warninglist\":{\"phrasesignored\":[],\"quotedphrasesnotfound\":[],\"outputmessages\":[\"Restrictions achieved. start and count adjusted to 0, 9999\"]}}}\n",
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": "db=pubmed&retmode=json&id=36708022",
+   "method": "POST",
+   "query": [],
+   "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
+  },
+  "response": {
+   "body": "{\"header\":{\"type\":\"esummary\",\"version\":\"0.3\"},\"result\":{\"uids\":[\"36708022\"],\"36708022\":{\"uid\":\"36708022\",\"pubdate\":\"2023 Mar\",\"epubdate\":\"2023 Jan 27\",\"source\":\"Rev Med Virol\",\"authors\":[{\"name\":\"Yong SJ\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Halim A\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Halim M\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Liu S\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Aljeldah M\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Al Shammari BR\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alwarthan S\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alhajri M\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alawfi A\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alshengeti A\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Khamis F\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alsalman J\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alshukairi AN\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Abukhamis NA\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Almaghrabi FS\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Almuthree SA\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alsulaiman AM\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alshehail BM\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alfaraj AH\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Alhawaj SA\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Mohapatra RK\",\"authtype\":\"Author\",\"clusterid\":\"\"},{\"name\":\"Rabaan AA\",\"authtype\":\"Author\",\"clusterid\":\"\"}],\"lastauthor\":\"Rabaan AA\",\"title\":\"Inflammatory and vascular biomarkers in post-COVID-19 syndrome: A systematic review and meta-analysis of over 20 biomarkers.\",\"sorttitle\":\"inflammatory and vascular biomarkers in post covid 19 syndrome a systematic review and meta analysis of over 20 biomarkers\",\"volume\":\"33\",\"issue\":\"2\",\"pages\":\"e2424\",\"lang\":[\"eng\"],\"nlmuniqueid\":\"9112448\",\"issn\":\"1052-9276\",\"essn\":\"1099-1654\",\"pubtype\":[\"Meta-Analysis\",\"Systematic Review\",\"Journal Article\"],\"recordstatus\":\"PubMed - indexed for MEDLINE\",\"pubstatus\":\"256\",\"articleids\":[{\"idtype\":\"pubmed\",\"idtypen\":1,\"value\":\"36708022\"},{\"idtype\":\"doi\",\"idtypen\":3,\"value\":\"10.1002/rmv.2424\"}],\"history\":[{\"pubstatus\":\"revised\",\"date\":\"2023/01/02 00:00\"},{\"pubstatus\":\"received\",\"date\":\"2022/11/30 00:00\"},{\"pubstatus\":\"accepted\",\"date\":\"2023/01/09 00:00\"},{\"pubstatus\":\"pubmed\",\"date\":\"2023/01/29 06:00\"},{\"pubstatus\":\"medline\",\"date\":\"2023/03/15 06:00\"},{\"pubstatus\":\"entrez\",\"date\":\"2023/01/28 01:43\"}],\"references\":[],\"attributes\":[\"Has Abstract\"],\"pmcrefcount\":\"\",\"fulljournalname\":\"Reviews in medical virology\",\"elocationid\":\"doi: 10.1002/rmv.2424\",\"doctype\":\"citation\",\"srccontriblist\":[],\"booktitle\":\"\",\"medium\":\"\",\"edition\":\"\",\"publisherlocation\":\"\",\"publishername\":\"\",\"srcdate\":\"\",\"reportnumber\":\"\",\"availablefromurl\":\"\",\"locationlabel\":\"\",\"doccontriblist\":[],\"docdate\":\"\",\"bookname\":\"\",\"chapter\":\"\",\"sortpubdate\":\"2023/03/01 00:00\",\"sortfirstauthor\":\"Yong SJ\",\"vernaculartitle\":\"\"}}}\n",
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "status": 200
+  }
+ }
+]

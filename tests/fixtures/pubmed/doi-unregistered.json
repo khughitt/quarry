@@ -1,0 +1,38 @@
+[
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [
+    [
+     "db",
+     "pubmed"
+    ],
+    [
+     "retmax",
+     "10000"
+    ],
+    [
+     "retmode",
+     "json"
+    ],
+    [
+     "retstart",
+     "0"
+    ],
+    [
+     "term",
+     "\"10.1002/quarry-1fe475-unregistered-control\"[aid]"
+    ]
+   ],
+   "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+  },
+  "response": {
+   "body": "{\"header\":{\"type\":\"esearch\",\"version\":\"0.3\"},\"esearchresult\":{\"count\":\"0\",\"retmax\":\"0\",\"retstart\":\"0\",\"idlist\":[],\"translationset\":[],\"querytranslation\":\"\\\"10.1002/quarry-1fe475-unregistered-control\\\"[aid]\",\"warninglist\":{\"phrasesignored\":[],\"quotedphrasesnotfound\":[\"\\\"10.1002/quarry-1fe475-unregistered-control\\\"[aid]\"],\"outputmessages\":[\"Restrictions achieved. start and count adjusted to 0, 9999\",\"No items found.\"]}}}\n",
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "status": 200
+  }
+ }
+]

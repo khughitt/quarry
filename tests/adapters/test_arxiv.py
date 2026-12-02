@@ -126,7 +126,7 @@ def invoke(*args, env=None):
     ("10.48550/arXiv.2108.02624", ENTRY_MODERN, "2108.02624", "arxiv:2108.02624v2", None),
     ("10.48550/ARXIV.ASTRO-PH/0601001", ENTRY_LEGACY, "astro-ph/0601001", "arxiv:astro-ph/0601001", "v1"),
 ])
-def test_minted_doi_search_resolves_verified_arxiv_base(doi, entry, base_id, record_id, legacy_version):
+def test_synthetic_minted_doi_search_resolves_verified_arxiv_base(doi, entry, base_id, record_id, legacy_version):
     client, seen, pending = mock_client([atom_feed([entry])])
     with client:
         cov, rows = adapter().search(client, Query(doi=doi))

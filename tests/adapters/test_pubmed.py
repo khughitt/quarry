@@ -484,6 +484,9 @@ def test_recorded_missing_uid_is_not_found():       # pins the live shape of E-u
     "files-manuscript-non-oa",
     "files-no-pmc",
     "files-missing",
+    "doi-uppercase",
+    "doi-near-miss",
+    "doi-unregistered",
 ])
 def test_recorded_scenarios_replay_without_remaining_exchanges(name):
     from tests.recordings.pubmed import SCENARIOS
