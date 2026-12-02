@@ -771,6 +771,7 @@ def test_files_gpl_malformed_content_length_supplementary_or_internal_rows_is_up
 SAMPLE_METADATA = """^SAMPLE = GSM1
 !Sample_geo_accession = GSM1
 !Sample_title = ignored sample title
+!Sample_contact_zip/postal_code = 00000
 !Sample_platform_id = GPL570
 !Sample_source_name_ch1 = blood
 !Sample_molecule_ch1 = total RNA
@@ -788,6 +789,7 @@ SAMPLE_METADATA = """^SAMPLE = GSM1
 !Sample_characteristics_ch1 = age: 62.5
 !Sample_characteristics_ch1 = donor: P:1
 !Sample_characteristics_ch1 = tissue:
+!Sample_characteristics_ch1 =
 !Sample_characteristics_ch1 = free text
 !Sample_characteristics_ch1 = score: 2
 ^SAMPLE = GSM3
@@ -828,6 +830,7 @@ def test_show_samples_reports_metadata_without_fetching_series_text(monkeypatch)
     assert fields["molecule_ch1", None]["value_counts"] == {"total RNA": 1}
     assert fields["platform_id", None]["value_counts"] == {"GPL570": 2}
     assert ("title", None) not in fields
+    assert ("contact_zip/postal_code", None) not in fields
 
 
 def test_show_samples_reports_decimal_range_and_missing_sample_count(monkeypatch):
@@ -841,6 +844,8 @@ def test_show_samples_reports_decimal_range_and_missing_sample_count(monkeypatch
 @pytest.mark.parametrize("body", [
     "",
     "<html>No sample records</html>",
+    "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n!Sample_characteristics_ch1 age: 52\n",
+    "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n<html>Request terminated</html>\n",
     "^SAMPLE = GSM1\n!Sample_geo_accession = GSM2\n",
     "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n",
     "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n!sample_table_begin\nID_REF\tVALUE\n",

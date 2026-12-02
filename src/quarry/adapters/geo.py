@@ -35,6 +35,7 @@ STRINGS = ("title", "summary", "taxon", "pdat", "bioproject", "ptechtype", "gpl"
 GPL_RELATIONS = frozenset({"Alternative to", "Affiliated with"})
 
 _ACCESSION = re.compile(r"GSM[1-9][0-9]*")
+_SAMPLE_ATTRIBUTE = re.compile(r"!Sample_([A-Za-z0-9_/]+)[ \t]*=(.*)")
 _CHANNEL_FIELD = re.compile(r"(?:characteristics|source_name|molecule|organism)_ch[1-9][0-9]*")
 _CHARACTERISTIC_SEPARATOR = re.compile(r":(?:[ \t]+|$)")
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
@@ -193,6 +194,8 @@ def _sample_headers(text: str, series: str) -> Iterator[dict[tuple[str, str], se
     confirmed = False
     fields: dict[tuple[str, str], set[str]] = defaultdict(set)
     for line in text.splitlines():
+        if not line.strip():
+            continue
         if line.startswith("^"):
             if sample is not None:
                 if not confirmed:
@@ -204,23 +207,26 @@ def _sample_headers(text: str, series: str) -> Iterator[dict[tuple[str, str], se
             seen.add(sample)
             confirmed = False
             fields = defaultdict(set)
-        elif line.lower().startswith(("!sample_table_", "!platform_table_")):
+            continue
+        if line.lower().startswith(("!sample_table_", "!platform_table_")):
             raise UpstreamError(f"GEO {series}: expected brief metadata without data tables")
-        elif sample is not None and line.startswith("!Sample_"):
-            field, _, value = line.removeprefix("!Sample_").partition(" = ")
-            value = value.strip()
-            if field == "geo_accession":
-                if value != sample:
-                    raise UpstreamError(f"GEO {series}: sample accession does not match {sample}")
-                confirmed = True
-            elif value and (field in {"platform_id", "type"} or _CHANNEL_FIELD.fullmatch(field)):
-                key = ""
-                if field.startswith("characteristics_"):
-                    parts = _CHARACTERISTIC_SEPARATOR.split(value, maxsplit=1)
-                    if len(parts) == 2 and parts[0].strip():
-                        key, value = parts[0].strip().casefold(), parts[1].strip()
-                if value:
-                    fields[field, key].add(value)
+        attribute = _SAMPLE_ATTRIBUTE.fullmatch(line)
+        if sample is None or attribute is None:
+            raise UpstreamError(f"GEO {series}: invalid line in brief sample metadata")
+        field, value = attribute.groups()
+        value = value.strip()
+        if field == "geo_accession":
+            if value != sample:
+                raise UpstreamError(f"GEO {series}: sample accession does not match {sample}")
+            confirmed = True
+        elif value and (field in {"platform_id", "type"} or _CHANNEL_FIELD.fullmatch(field)):
+            key = ""
+            if field.startswith("characteristics_"):
+                parts = _CHARACTERISTIC_SEPARATOR.split(value, maxsplit=1)
+                if len(parts) == 2 and parts[0].strip():
+                    key, value = parts[0].strip().casefold(), parts[1].strip()
+            if value:
+                fields[field, key].add(value)
 
     if sample is None:
         raise UpstreamError(f"GEO {series}: response contains no brief sample records")
