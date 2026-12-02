@@ -8,10 +8,12 @@ import pytest
 from quarry import catalog as catalog_mod
 from quarry.adapters import eutils
 from quarry.errors import QuarryError
+from quarry.http import Client
 from quarry.query import Query
 from quarry.testing import replay_client
 
 ROUTE = catalog_mod.load().resources["geo"].routes[0]
+SIZE_ERROR = "Input XML size is 14425044 bytes, and cannot be transformed to JSON. the max size is 10MB"
 
 
 def test_phrases_are_quoted_all_fields_or_clauses():
@@ -46,7 +48,7 @@ def test_iso_date_refuses_other_shapes(text):
     assert caught.value.kind == "upstream_failed"
 
 
-def service(count, uids, summaries=None):
+def service(count, uids, summaries=None, *, summary_errors=None):
     """A fake E-utilities: esearch pages `uids` by retstart/retmax; esummary answers from `summaries`."""
     seen = []
 
@@ -56,7 +58,10 @@ def service(count, uids, summaries=None):
             start, retmax = int(request.url.params["retstart"]), int(request.url.params["retmax"])
             return httpx.Response(200, json={"esearchresult": {"count": str(count), "idlist": uids[start:start + retmax]}})
         form = parse_qs(request.content.decode()) if request.content else {k: [v] for k, v in request.url.params.items()}
-        ids = form["id"][0].split(",")
+        requested = form["id"][0]
+        if summary_errors and requested in summary_errors:
+            return httpx.Response(200, json={"eutilsresult": {"ERROR": summary_errors[requested]}})
+        ids = requested.split(",")
         return httpx.Response(200, json={"result": {"uids": ids, **{u: (summaries or {}).get(u, {"uid": u}) for u in ids}}})
 
     return seen, replay_client(httpx.MockTransport(handle))
@@ -111,6 +116,30 @@ def test_esummary_posts_in_batches_in_order_and_refuses_a_missing_id():
     assert caught.value.kind == "upstream_failed"
 
 
+def test_esummary_recovers_every_id_in_order_when_a_split_batch_is_still_too_large():
+    ids = ["8", "2", "7", "4", "1"]
+    _, client = service(0, [], summary_errors={"8,2,7,4,1": SIZE_ERROR, "7,4,1": SIZE_ERROR})
+    assert [row["uid"] for row in eutils.esummary(client, ROUTE, "gds", ids)] == ids
+
+
+@pytest.mark.parametrize("requested, message", [("7", SIZE_ERROR), ("7,8", "Cannot read summary data")])
+def test_esummary_reports_ncbi_text_when_splitting_cannot_help(requested, message):
+    seen, client = service(0, [], summary_errors={requested: message})
+    with pytest.raises(QuarryError) as caught:
+        eutils.esummary(client, ROUTE, "gds", requested.split(","))
+    assert caught.value.kind == "upstream_failed" and message in caught.value.detail
+    assert len(seen) == 1
+
+
+def test_esummary_redacts_credentials_echoed_in_ncbi_error_text():
+    message = "Invalid API key: test+key 1 (test%2Bkey%201, test%2Bkey+1)"
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json={"eutilsresult": {"ERROR": message}}))
+    with Client(transport=transport, environ={"NCBI_API_KEY": "test+key 1"}) as client:
+        with pytest.raises(QuarryError) as caught:
+            eutils.esummary(client, ROUTE, "gds", ["7"])
+    assert caught.value.detail == "eutils result: Invalid API key: REDACTED (REDACTED, REDACTED)"
+
+
 def test_esummary_one_is_none_for_an_unknown_uid():
     _, client = service(0, [], {"1": {"uid": "1", "error": "cannot get document summary"}, "2": {"uid": "2", "title": "x"}})
     assert eutils.esummary_one(client, ROUTE, "pubmed", "1") is None
@@ -155,3 +184,12 @@ def test_esearch_error_is_an_upstream_error_carrying_ncbi_text():
     with pytest.raises(QuarryError) as caught:
         eutils.esearch(client, ROUTE, "gds", "t", None)
     assert caught.value.kind == "upstream_failed" and caught.value.detail == "eutils esearch: Invalid query syntax near x"
+
+
+def test_esearch_redacts_an_echoed_key_from_its_error_result():
+    body = {"esearchresult": {"ERROR": "Invalid API key: test-key"}}
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=body))
+    with Client(transport=transport, environ={"NCBI_API_KEY": "test-key"}) as client:
+        with pytest.raises(QuarryError) as caught:
+            eutils.esearch(client, ROUTE, "gds", "t", None)
+    assert caught.value.detail == "eutils esearch: Invalid API key: REDACTED"

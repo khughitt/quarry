@@ -55,11 +55,21 @@ def iso_date(text: object) -> str | None:
     return "-".join(match.groups())
 
 
-def _object(text: str, key: str) -> dict:
+class _ResultTooLarge(UpstreamError):
+    """NCBI refused to convert an oversized XML result to JSON."""
+
+
+def _object(text: str, key: str, client: Client, route: Route) -> dict:
     try:
         data = json.loads(text)
     except ValueError:
         raise UpstreamError(f"eutils {key}: not JSON") from None
+    match data:
+        case {"eutilsresult": {"ERROR": str(message)}}:
+            detail = f"eutils {key}: {client.redact(route, message)}"
+            if message.startswith("Input XML size is ") and "the max size is" in message:
+                raise _ResultTooLarge(detail)
+            raise UpstreamError(detail)
     if type(data) is not dict or "error" in data or type(data.get(key)) is not dict:
         raise UpstreamError(f"eutils {key}: expected a JSON object holding {key!r}")
     return data[key]
@@ -75,8 +85,6 @@ NOTICES = (("errorlist", "phrasesnotfound", "Entrez has no records for"),
 
 def _notices(result: dict) -> list[str]:
     """One sentence per non-empty notice list, in NCBI's own spellings of the terms."""
-    if "ERROR" in result:
-        raise UpstreamError(f"eutils esearch: {result['ERROR']}")
     sentences = []
     for container, key, sentence in NOTICES:
         lists = result.get(container)
@@ -103,9 +111,11 @@ def esearch(client: Client, route: Route, db: str, term: str,
     warnings: list[str] = []
     wanted = WINDOW if limit is None else min(limit, WINDOW)
     while True:
-        result = _object(client.request(route, "GET", "esearch.fcgi", params={
-            "db": db, "term": term, "retmode": "json", "retstart": len(ids), "retmax": wanted - len(ids)}).text,
-            "esearchresult")
+        response = client.request(route, "GET", "esearch.fcgi", params={
+            "db": db, "term": term, "retmode": "json", "retstart": len(ids), "retmax": wanted - len(ids)})
+        result = _object(response.text, "esearchresult", client, route)
+        if "ERROR" in result:
+            raise UpstreamError(f"eutils esearch: {client.redact(route, str(result['ERROR']))}")
         warnings += _notices(result)
         page = result.get("idlist")
         if (type(page) is not list or any(type(i) is not str or not UID.match(i) for i in page)
@@ -125,8 +135,17 @@ def esummary(client: Client, route: Route, db: str, ids: list[str]) -> list[dict
     records = []
     for start in range(0, len(ids), BATCH):
         batch = ids[start:start + BATCH]
-        result = _object(client.request(route, "POST", "esummary.fcgi",
-                                        data={"db": db, "retmode": "json", "id": ",".join(batch)}).text, "result")
+        response = client.request(route, "POST", "esummary.fcgi",
+                                  data={"db": db, "retmode": "json", "id": ",".join(batch)})
+        try:
+            result = _object(response.text, "result", client, route)
+        except _ResultTooLarge:
+            if len(batch) == 1:
+                raise
+            middle = len(batch) // 2
+            records.extend(esummary(client, route, db, batch[:middle]))
+            records.extend(esummary(client, route, db, batch[middle:]))
+            continue
         for uid in batch:
             record = result.get(uid)
             if type(record) is not dict or "error" in record:
@@ -137,8 +156,8 @@ def esummary(client: Client, route: Route, db: str, ids: list[str]) -> list[dict
 
 def esummary_one(client: Client, route: Route, db: str, uid: str) -> dict | None:
     """The summary for one known uid, or None when E-utilities answers its error object for it."""
-    result = _object(client.request(route, "GET", "esummary.fcgi", params={"db": db, "retmode": "json", "id": uid}).text,
-                     "result")
+    response = client.request(route, "GET", "esummary.fcgi", params={"db": db, "retmode": "json", "id": uid})
+    result = _object(response.text, "result", client, route)
     record = result.get(uid)
     if type(record) is not dict:
         raise UpstreamError("eutils esummary: malformed result")

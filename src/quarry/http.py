@@ -132,6 +132,11 @@ class Client:
     def _key(self, route: Route) -> str | None:
         return (self._environ.get(route.key_env) or None) if route.key_env else None
 
+    def redact(self, route: Route, text: str) -> str:
+        """Remove echoes of this route's credential from upstream diagnostic text."""
+        key = self._key(route)
+        return _scrub(text, [key]) if key else text
+
     def _shown(self, url: httpx.URL, route: Route, key: str | None) -> str:
         if route.key_param and route.key_param in url.params:
             url = _with_key_param(url, route.key_param, REDACTED)
