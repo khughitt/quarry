@@ -80,7 +80,7 @@ one_cmd := "uv run pytest"
 # catches both kinds only every two hours. Use explicit, audited paths; never
 # ignore source parents. Linux needs attr installed. Attribute failures must
 # fail setup, not be swallowed.
-setup_cmd := "just link-siblings && just work-link .venv && uv sync --group dev"
+setup_cmd := "just link-siblings && just work-link .venv && uv sync --frozen --group dev --reinstall-package verifiably-refs --reinstall-package verifiably-nodes"
 
 ci_evidence_cmd := "case \"${QUARRY_CI_EVIDENCE_DIR:-}\" in \"\") echo \"set QUARRY_CI_EVIDENCE_DIR\" >&2; exit 2;; /*) ;; *) echo \"CI evidence path must be absolute\" >&2; exit 2;; esac"
 ci_hygiene_cmd := "python3 tools/ops-check && python3 tools/ops-docs check && uv run --frozen quarry check"
@@ -128,13 +128,11 @@ gate: check test
 docs:
     {{tt}} docs -- python3 tools/ops-docs write
 
-# quarry depends on ../refs, and refs on ../../nodes, by path. In a worktree the
-# siblings are not beside it, so link them into .worktrees/ (where refs' relative path to
-# nodes also lands), pointing at the siblings of the main checkout. In the main
-# checkout this only checks that they exist and that refs' registry-sync has written its
-# registry data (without it every quarry command fails reading that data).
+# quarry depends on .siblings/refs and .siblings/nodes via tools/tt link-siblings
+# (tasks registry locally, beside-checkout in CI/clones) and verifies refs' registry-sync
+# has written its registry data (without it every quarry command fails reading that data).
 link-siblings:
-    {{tt}} link-siblings -- sh -c 'common="$(git rev-parse --git-common-dir)"; for name in refs nodes; do if [ "$common" != ".git" ]; then main="$(cd "$common/.." && pwd -P)"; target="$main/../$name"; link="../$name"; if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then :; elif [ -e "$link" ]; then echo "setup: $link exists and is not a link to $target" >&2; exit 1; else ln -s "$target" "$link"; fi; fi; test -f "../$name/python/pyproject.toml" || { echo "setup: ../$name/python not found; clone $name beside this checkout" >&2; exit 1; }; done; test -f ../refs/python/src/refs/data/bioregistry.json || { echo "setup: ../refs has no registry data; run (cd ../refs && just registry-sync)" >&2; exit 1; }'
+    {{tt}} link-siblings -- sh -c 'python3 tools/tt link-siblings refs nodes && test -f .siblings/refs/python/pyproject.toml && test -f .siblings/nodes/python/pyproject.toml && test -f .siblings/refs/python/src/refs/data/bioregistry.json || { echo "setup: sibling check failed; ensure refs and nodes exist and run just registry-sync in refs" >&2; exit 1; }'
 
 # Ask work-link to put the named generated directories (.venv, target; never
 # node_modules) off the synced tree behind in-tree links. Absent command: this machine

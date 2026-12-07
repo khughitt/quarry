@@ -2,6 +2,9 @@ version = 1
 revision = 5
 requires-python = ">=3.13"
 
+[manifest]
+overrides = [{ name = "verifiably-nodes", editable = ".siblings/nodes/python" }]
+
 [[package]]
 name = "annotated-types"
 version = "0.8.0"
@@ -404,7 +407,7 @@ dev = [
 requires-dist = [
     { name = "click", specifier = ">=8.1" },
     { name = "httpx", specifier = ">=0.28" },
-    { name = "verifiably-refs", editable = "../refs/python" },
+    { name = "verifiably-refs", editable = ".siblings/refs/python" },
 ]
 
 [package.metadata.requires-dev]
@@ -446,7 +449,7 @@ wheels = [
 [[package]]
 name = "verifiably-nodes"
 version = "0.2.0"
-source = { editable = "../nodes/python" }
+source = { editable = ".siblings/nodes/python" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -471,7 +474,7 @@ dev = [
 [[package]]
 name = "verifiably-refs"
 version = "0.1.0"
-source = { editable = "../refs/python" }
+source = { editable = ".siblings/refs/python" }
 dependencies = [
     { name = "pydantic" },
     { name = "rfc8785" },
@@ -482,7 +485,7 @@ dependencies = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2.0" },
     { name = "rfc8785", specifier = ">=0.1.4,<0.2" },
-    { name = "verifiably-nodes", editable = "../nodes/python" },
+    { name = "verifiably-nodes", editable = ".siblings/nodes/python" },
 ]
 
 [package.metadata.requires-dev]

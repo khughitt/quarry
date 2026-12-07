@@ -8,9 +8,10 @@ Code follows `tools/code-organization.md`.
 
 ## Setup
 
-`just setup` links the sibling checkouts, then runs `uv sync --group dev` behind
-work-link. quarry needs `refs` and `nodes` cloned beside this checkout. Run
-`(cd ../refs && just registry-sync)` first to write the registry copies. `just link-siblings`
+`just setup` links the sibling checkouts into .siblings/ via `just link-siblings`, then
+runs `uv sync --frozen --group dev` behind work-link. quarry needs `refs` and `nodes`
+registered in `tasks` (or cloned beside this checkout without a registry), with
+registry-sync run in `refs` first to write the registry copies. `just link-siblings`
 fails early when either is missing. Python 3.13 or later,
 uv, and just are required. The checkout uses `.githooks/` via
 `git config core.hooksPath .githooks`.

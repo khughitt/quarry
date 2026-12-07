@@ -10,8 +10,12 @@ dependencies = ["click>=8.1", "httpx>=0.28", "verifiably-refs"]
 [project.scripts]
 quarry = "quarry.cli:main"
 
+[tool.uv]
+override-dependencies = ["verifiably-nodes"]
+
 [tool.uv.sources]
-verifiably-refs = { path = "../refs/python", editable = true }
+verifiably-refs = { path = ".siblings/refs/python", editable = true }
+verifiably-nodes = { path = ".siblings/nodes/python", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8.4", "pytest-testmon>=2.1"]
