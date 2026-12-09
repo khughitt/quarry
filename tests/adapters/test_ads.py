@@ -240,6 +240,51 @@ def test_ads_paging_stability_and_limit(monkeypatch):
     assert len(rows_lim) == 3 and [r.url.params["rows"] for r in seen_lim] == ["2", "1"]
 
 
+def _docs(n: int) -> list[dict]:
+    return [{"bibcode": f"2012SoPh..275.{str(p).rjust(4, '.')}L", "title": [f"Doc {p}"], "pubdate": "2012-01-00"}
+            for p in range(1, n + 1)]
+
+
+@pytest.mark.parametrize("total", [1501, 2000])
+def test_ads_listing_up_to_ads_row_cap_is_one_request(total):
+    # ADS caps rows at 2000; one request means numFound cannot drift mid-listing.
+    docs = _docs(total)
+    client, seen, pending = keyed_client([envelope(total, docs)])
+    with client:
+        cov, rows = adapter().search(client, Query(phrases=("AIA",)))
+    assert pending == [] and (cov.total, cov.returned, cov.complete) == (total, total, "total")
+    assert [(r.url.params["start"], r.url.params["rows"]) for r in seen] == [("0", "2000")]
+
+
+def test_ads_listing_past_row_cap_pages_at_cap_and_follows_short_pages():
+    docs = _docs(2003)
+    # The second page comes back short (a lower server cap); paging continues from what arrived.
+    client, seen, pending = keyed_client([envelope(2003, docs[:2000]), envelope(2003, docs[2000:2002]),
+                                          envelope(2003, docs[2002:])])
+    with client:
+        cov, rows = adapter().search(client, Query(phrases=("AIA",)))
+    assert pending == [] and (cov.total, cov.returned, cov.complete) == (2003, 2003, "total")
+    assert [(r.url.params["start"], r.url.params["rows"]) for r in seen] == [
+        ("0", "2000"), ("2000", "2000"), ("2002", "2000")]
+
+
+def test_ads_limit_narrows_request_below_row_cap():
+    client, seen, _ = keyed_client([envelope(1501, _docs(5))])
+    with client:
+        cov, rows = adapter().search(client, Query(phrases=("AIA",), limit=5))
+    assert (cov.total, cov.returned, cov.complete) == (1501, 5, "limited")
+    assert [r.url.params["rows"] for r in seen] == ["5"]
+
+
+def test_ads_numfound_drift_names_both_counts(monkeypatch):
+    monkeypatch.setattr(ads, "PAGE_SIZE", 1)
+    client, _, _ = keyed_client([envelope(3, [DOC1]), envelope(4, [DOC2])])
+    with client, pytest.raises(QuarryError) as caught:
+        adapter().search(client, Query(phrases=("AIA",)))
+    assert caught.value.kind == "incomplete_listing"
+    assert "ADS numFound changed while paging (3 -> 4)" in str(caught.value)
+
+
 @pytest.mark.parametrize("pages", [
     [envelope(3, [DOC1]), envelope(4, [DOC2])],     # numFound drift
     [envelope(2, [DOC1]), envelope(2, [DOC1])],     # repeated record across pages

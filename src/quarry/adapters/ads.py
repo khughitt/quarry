@@ -19,7 +19,9 @@ from quarry.ids import Curie
 from quarry.query import Query
 from quarry.results import Coverage, Result, completeness, distinct
 
-PAGE_SIZE = 200
+# ADS caps rows at 2000 per request; a listing within the cap is one request, so its
+# numFound cannot drift between pages.
+PAGE_SIZE = 2000
 FIELDS = "bibcode,title,pubdate,pub,doi,identifier"
 PUBDATE_RE = re.compile(r"^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?$")
 LEGACY_ARXIV_VERSIONED = re.compile(r"^(.+/[0-9]{7})v[0-9]+$")
@@ -245,7 +247,7 @@ class Ads:
                 if total is None:
                     total = count
                 elif count != total:
-                    raise QuarryError("incomplete_listing", "ADS numFound changed while paging")
+                    raise QuarryError("incomplete_listing", f"ADS numFound changed while paging ({total} -> {count})")
                 batch = distinct([_row(d, self.registry, query=query) for d in docs])
                 if any(r.id in seen_ids for r in batch):
                     raise QuarryError("incomplete_listing", "ADS repeated a record while paging")
