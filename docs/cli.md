@@ -160,6 +160,19 @@ SuperSeries can share samples with its SubSeries.
 See the [sample metadata report](output.md#geo-sample-metadata-report) for
 counting rules. Empty or invalid responses fail with `upstream_failed`.
 
+To compare submitted fields by sample, use the row view.
+
+```sh
+uv run quarry show geo:GSE24080 --sample-rows --json
+```
+
+`--sample-rows` accepts one GEO series and uses the same brief sample
+headers. Choose one of `--sample-rows` and `--samples` per invocation.
+To establish a shared donor across deposits, use identifiers with verified
+common meaning, a crosswalk, or deposit provenance. Age, sex and tissue
+can corroborate a match. See the [sample row report](output.md#geo-sample-rows)
+for the available fields.
+
 ## List files and emit an acquisition request
 
 ```sh

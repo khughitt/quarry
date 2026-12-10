@@ -130,22 +130,35 @@ def _pretty_samples(report: dict) -> str:
     return "\n".join(lines)
 
 
+def _pretty_sample_rows(report: dict) -> str:
+    lines = [f"{report['id']}\t{report['sample_count']} GEO samples"]
+    for sample in report["samples"]:
+        lines.extend(("", sample["id"]))
+        lines.extend(f"  {field}\t{json.dumps(values, ensure_ascii=False)}"
+                     for field, values in sample["fields"].items())
+    return "\n".join(lines)
+
+
 @click.command("show", context_settings=CONTEXT)
 @output_options
 @click.argument("curie")
 @click.option("--samples", is_flag=True, help="Summarize sample metadata for a GEO series.")
+@click.option("--sample-rows", is_flag=True, help="Show submitted metadata for each sample in a GEO series.")
 @click.pass_context
 @reports_errors
-def show_command(ctx: click.Context, curie: str, samples: bool) -> None:
+def show_command(ctx: click.Context, curie: str, samples: bool, sample_rows: bool) -> None:
     """Show one record."""
+    if samples and sample_rows:
+        raise click.UsageError("--samples and --sample-rows are mutually exclusive", ctx)
     env = context.open_env()
     parsed, owner = _owned(env, curie)
-    if samples and owner.id != "geo":
-        raise QuarryError("unsupported_id", f"{parsed}: --samples needs a GEO series (GSE)")
+    if (samples or sample_rows) and owner.id != "geo":
+        flag = "--sample-rows" if sample_rows else "--samples"
+        raise QuarryError("unsupported_id", f"{parsed}: {flag} needs a GEO series (GSE)")
     with context.make_client(state(ctx).trace) as client:
-        if samples:
-            report = geo.make(owner).samples(client, parsed)
-            emit(ctx, report, _pretty_samples(report))
+        if samples or sample_rows:
+            report = geo.make(owner).samples(client, parsed, rows=sample_rows)
+            emit(ctx, report, _pretty_sample_rows(report) if sample_rows else _pretty_samples(report))
             return
         result = adapter_base.make(owner).show(client, parsed)
     emit(ctx, result.as_dict(), _pretty_record(result))

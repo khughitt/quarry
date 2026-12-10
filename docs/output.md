@@ -69,6 +69,22 @@ An empty `fields` array means the returned samples supplied no nonempty
 value for the reported fields. Totals count samples and do not infer
 donors. Sample titles, descriptions and expression data are omitted.
 
+## GEO sample rows
+
+`show --sample-rows` emits the canonical series `id`, `resource` equal to
+`geo`, `sample_count`, and a `samples` array with one row per validated
+GSM accession in response order.
+
+| Sample row key | Meaning |
+| --- | --- |
+| `id` | Canonical sample CURIE, such as `geo:GSM1`. |
+| `fields` | Object containing the submitted `title`, `source_name_ch<N>` and `characteristics_ch<N>` fields when present. Each key maps to an array of trimmed values in submission order, including repeats. |
+
+Characteristics retain their submitted labels and text, including an explicit
+empty value such as `tissue:`. Entirely blank or absent fields have no key,
+and a sample without any of these fields has an empty `fields` object.
+The full response must pass validation before any rows are emitted.
+
 ## Search report
 
 The report contains `domain` (selected domain ID), `results` (record array),

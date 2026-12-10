@@ -841,6 +841,65 @@ def test_show_samples_reports_decimal_range_and_missing_sample_count(monkeypatch
     assert 'characteristics_ch1 (age)\t2\t2\t40–62.5' in result.stdout
 
 
+def test_show_sample_rows_preserves_submitted_metadata(monkeypatch):
+    body = SAMPLE_METADATA.replace(
+        "!Sample_contact_zip/postal_code = 00000",
+        "!Sample_contact_zip/postal_code = 00000\n!Sample_description = private description",
+    )
+    body += "^SAMPLE = GSM4\n!Sample_geo_accession = GSM4\n"
+    _sample_replay(monkeypatch, body.replace("\n", "\r\n"))
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", "--sample-rows", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "id": "geo:GSE24080",
+        "resource": "geo",
+        "sample_count": 4,
+        "samples": [
+            {
+                "id": "geo:GSM1",
+                "fields": {
+                    "title": ["ignored sample title"],
+                    "source_name_ch1": ["blood"],
+                    "characteristics_ch1": [
+                        "age: 40", "Age: 40", "donor: P:1", "tissue: blood", "tissue: plasma", "score: -1.25",
+                    ],
+                    "characteristics_ch2": ["tissue: reference"],
+                },
+            },
+            {
+                "id": "geo:GSM2",
+                "fields": {
+                    "source_name_ch1": ["blood"],
+                    "characteristics_ch1": ["age: 62.5", "donor: P:1", "tissue:", "free text", "score: 2"],
+                },
+            },
+            {"id": "geo:GSM3", "fields": {"characteristics_ch1": ["age: 30 years", "tissue: blood"]}},
+            {"id": "geo:GSM4", "fields": {}},
+        ],
+    }
+
+
+def test_show_sample_rows_has_pretty_output(monkeypatch):
+    _sample_replay(monkeypatch, SAMPLE_METADATA)
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", "--sample-rows", "--pretty"])
+    assert result.exit_code == 0, result.output
+    assert "3 GEO samples" in result.stdout
+    assert "geo:GSM1\n" in result.stdout
+    assert "ignored sample title" in result.stdout
+    assert "tissue: plasma" in result.stdout
+
+
+def test_show_rejects_both_sample_flags_before_lookup(monkeypatch):
+    def unexpected_lookup():
+        pytest.fail("conflicting flags must be refused before the lookup")
+
+    monkeypatch.setattr(context, "open_env", unexpected_lookup)
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", "--sample-rows", "--samples", "--json"])
+    assert result.exit_code == 2 and result.stdout == ""
+    assert "--samples and --sample-rows are mutually exclusive" in result.stderr
+
+
+@pytest.mark.parametrize("flag", ["--samples", "--sample-rows"])
 @pytest.mark.parametrize("body", [
     "",
     "<html>No sample records</html>",
@@ -848,18 +907,26 @@ def test_show_samples_reports_decimal_range_and_missing_sample_count(monkeypatch
     "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n<html>Request terminated</html>\n",
     "^SAMPLE = GSM1\n!Sample_geo_accession = GSM2\n",
     "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n",
+    "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n^SAMPLE = GSM2\n",
+    "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n!Series_summary = series text\n",
     "^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n!sample_table_begin\nID_REF\tVALUE\n",
 ])
-def test_show_samples_rejects_invalid_or_nonbrief_responses(monkeypatch, body):
+def test_show_sample_metadata_rejects_invalid_or_nonbrief_responses(monkeypatch, body, flag):
     _sample_replay(monkeypatch, body)
-    result = CliRunner().invoke(main, ["show", "geo:GSE24080", "--samples", "--json"])
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", flag, "--json"])
     assert result.exit_code == 1 and result.stdout == ""
     assert json.loads(result.stderr)["error"]["kind"] == "upstream_failed"
 
 
-@pytest.mark.parametrize("curie", ["geo:GPL570", "geo:GSM1", "zenodo:123"])
-def test_show_samples_refuses_nonseries_before_transport(monkeypatch, curie):
-    _sample_replay(monkeypatch, "")
-    result = CliRunner().invoke(main, ["show", curie, "--samples", "--json"])
+@pytest.mark.parametrize("flag", ["--samples", "--sample-rows"])
+@pytest.mark.parametrize(("curie", "kind"), [
+    ("geo:GPL570", "unsupported_id"),
+    ("geo:GSM1", "unsupported_id"),
+    ("zenodo:123", "unsupported_id"),
+    ("geo:GSE0", "malformed"),
+])
+def test_show_sample_metadata_refuses_bad_ids_before_transport(monkeypatch, curie, kind, flag):
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(ReplayTransport([])))
+    result = CliRunner().invoke(main, ["show", curie, flag, "--json"])
     assert result.exit_code == 1 and result.stdout == ""
-    assert json.loads(result.stderr)["error"]["kind"] == "unsupported_id"
+    assert json.loads(result.stderr)["error"]["kind"] == kind

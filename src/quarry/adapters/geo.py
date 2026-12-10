@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from decimal import Decimal
 
 from quarry.adapters import eutils
@@ -188,11 +188,11 @@ def _parse_miniml(xml_text: str, expected_acc: str) -> tuple[ET.Element, str | N
     return platform, taxon, manufacturer
 
 
-def _sample_headers(text: str, series: str) -> Iterator[dict[tuple[str, str], set[str]]]:
+def _sample_headers(text: str, series: str) -> Iterator[tuple[str, dict[str, list[str]]]]:
     seen: set[str] = set()
     sample = None
     confirmed = False
-    fields: dict[tuple[str, str], set[str]] = defaultdict(set)
+    fields: dict[str, list[str]] = defaultdict(list)
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -200,13 +200,13 @@ def _sample_headers(text: str, series: str) -> Iterator[dict[tuple[str, str], se
             if sample is not None:
                 if not confirmed:
                     raise UpstreamError(f"GEO {series}: {sample} lacks a matching sample accession")
-                yield fields
+                yield sample, fields
             marker, _, sample = line.partition(" = ")
             if marker != "^SAMPLE" or not _ACCESSION.fullmatch(sample) or sample in seen:
                 raise UpstreamError(f"GEO {series}: invalid or duplicate sample header")
             seen.add(sample)
             confirmed = False
-            fields = defaultdict(set)
+            fields = defaultdict(list)
             continue
         if line.lower().startswith(("!sample_table_", "!platform_table_")):
             raise UpstreamError(f"GEO {series}: expected brief metadata without data tables")
@@ -219,29 +219,39 @@ def _sample_headers(text: str, series: str) -> Iterator[dict[tuple[str, str], se
             if value != sample:
                 raise UpstreamError(f"GEO {series}: sample accession does not match {sample}")
             confirmed = True
-        elif value and (field in {"platform_id", "type"} or _CHANNEL_FIELD.fullmatch(field)):
+        elif value and (field in {"title", "platform_id", "type"} or _CHANNEL_FIELD.fullmatch(field)):
+            fields[field].append(value)
+
+    if sample is None:
+        raise UpstreamError(f"GEO {series}: response contains no brief sample records")
+    if not confirmed:
+        raise UpstreamError(f"GEO {series}: {sample} lacks a matching sample accession")
+    yield sample, fields
+
+
+def _summary_fields(fields: dict[str, list[str]]) -> dict[tuple[str, str], set[str]]:
+    grouped: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for field, values in fields.items():
+        if field == "title":
+            continue
+        for value in values:
             key = ""
             if field.startswith("characteristics_"):
                 parts = _CHARACTERISTIC_SEPARATOR.split(value, maxsplit=1)
                 if len(parts) == 2 and parts[0].strip():
                     key, value = parts[0].strip().casefold(), parts[1].strip()
             if value:
-                fields[field, key].add(value)
-
-    if sample is None:
-        raise UpstreamError(f"GEO {series}: response contains no brief sample records")
-    if not confirmed:
-        raise UpstreamError(f"GEO {series}: {sample} lacks a matching sample accession")
-    yield fields
+                grouped[field, key].add(value)
+    return grouped
 
 
-def _summarize_samples(text: str, series: str) -> dict:
+def _summarize_samples(headers: Iterable[tuple[str, dict[str, list[str]]]], series: str) -> dict:
     counts: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
     present: Counter[tuple[str, str]] = Counter()
     sample_count = 0
-    for sample in _sample_headers(text, series):
+    for _, fields in headers:
         sample_count += 1
-        for field, values in sample.items():
+        for field, values in _summary_fields(fields).items():
             counts[field].update(values)
             present[field] += 1
 
@@ -307,15 +317,27 @@ class Geo:
             raise UpstreamError("geo brief: not the series' SOFT text")
         return summary, text
 
-    def samples(self, client: Client, curie: Curie) -> dict:
-        """Summarize the series' brief sample headers without requesting its description."""
+    def samples(self, client: Client, curie: Curie, *, rows: bool = False) -> dict:
+        """Report the series' brief sample headers without requesting its description."""
         kind, _ = _parse_geo_curie(curie)
         if kind != "GSE":
-            raise QuarryError("unsupported_id", f"{curie}: --samples needs a GEO series (GSE)")
+            flag = "--sample-rows" if rows else "--samples"
+            raise QuarryError("unsupported_id", f"{curie}: {flag} needs a GEO series (GSE)")
         response = client.request(self.web, "GET", "acc.cgi", params={
             "acc": curie.local, "targ": "gsm", "form": "text", "view": "brief",
         })
-        return _summarize_samples(response.text, str(curie))
+        series = str(curie)
+        headers = _sample_headers(response.text, series)
+        if rows:
+            samples = []
+            for accession, fields in headers:
+                submitted = {
+                    field: values for field, values in fields.items()
+                    if field == "title" or field.startswith(("source_name_", "characteristics_"))
+                }
+                samples.append({"id": f"geo:{accession}", "fields": submitted})
+            return {"id": series, "resource": "geo", "sample_count": len(samples), "samples": samples}
+        return _summarize_samples(headers, series)
 
     @staticmethod
     def _series_result(summary: dict, text: str) -> Result:
