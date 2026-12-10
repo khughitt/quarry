@@ -748,3 +748,38 @@ def test_invalid_route_key_scheme_and_exchange_multiple_request_bodies_fail_earl
         exchange("POST", SOAP_URL, request_content=SOAP_BODY, json_body={"a": 1})
     with pytest.raises(ValueError, match="at most one"):
         exchange("POST", SOAP_URL, request_content=SOAP_BODY, form={"a": "1"})
+
+
+def test_record_and_replay_preserve_and_distinguish_x_cursor_header():
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers.get("X-Cursor"))
+        if request.headers.get("X-Cursor") is None:
+            return httpx.Response(200, headers={"Content-Type": "application/json", "X-Cursor": "tok-1"}, text='[1]')
+        if request.headers.get("X-Cursor") == "tok-1":
+            return httpx.Response(200, headers={"Content-Type": "application/json"}, text='[2]')
+        return httpx.Response(400, text="bad cursor")
+
+    recorder = RecordingTransport(frozenset(), [], inner=mock(handler))
+    c = Client(transport=recorder, throttle=Throttle(FakeClock()))
+    first = c.request(route(interval=0), "POST", "articles/search", json={"search_for": '"x"'})
+    second = c.request(route(interval=0), "POST", "articles/search", json={"search_for": '"x"'},
+                       headers={"X-Cursor": first.headers["X-Cursor"]})
+    assert first.headers["X-Cursor"] == "tok-1" and "X-Cursor" not in second.headers
+    assert seen == [None, "tok-1"]
+
+    recorded = recorder.take()
+    assert "x_cursor" not in recorded[0]["request"]
+    assert recorded[0]["response"]["headers"]["x-cursor"] == "tok-1"
+    assert recorded[1]["request"]["x_cursor"] == "tok-1"
+    assert "x-cursor" not in recorded[1]["response"]["headers"]
+
+    replayed_client = Client(transport=ReplayTransport(recorded), throttle=Throttle(FakeClock()))
+    r1 = replayed_client.request(route(interval=0), "POST", "articles/search", json={"search_for": '"x"'})
+    r2 = replayed_client.request(route(interval=0), "POST", "articles/search", json={"search_for": '"x"'},
+                                 headers={"X-Cursor": r1.headers["X-Cursor"]})
+    assert r1.text == "[1]" and r1.headers["X-Cursor"] == "tok-1" and r2.text == "[2]"
+    with pytest.raises(LookupError, match="no recorded exchange"):
+        replayed_client.request(route(interval=0), "POST", "articles/search", json={"search_for": '"x"'},
+                                headers={"X-Cursor": "tok-1"})

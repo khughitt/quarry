@@ -14,7 +14,7 @@ import httpx
 from quarry.catalog import Catalog
 from quarry.http import REDACTED, Client, Throttle, _scrub, _with_key_param
 
-KEPT_HEADERS = ("content-type", "retry-after", "location", "last-modified")
+KEPT_HEADERS = ("content-type", "retry-after", "location", "last-modified", "x-cursor")
 
 
 class VirtualClock:
@@ -49,6 +49,9 @@ def exchange_key(request: httpx.Request, secrets: frozenset[str]) -> dict:
     soap_action = request.headers.get("soapaction")
     if soap_action is not None:
         key["soap_action"] = soap_action
+    cursor = request.headers.get("x-cursor")
+    if cursor is not None:
+        key["x_cursor"] = cursor
     return key
 
 

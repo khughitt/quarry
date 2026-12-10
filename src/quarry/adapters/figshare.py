@@ -1,14 +1,16 @@
 """figshare: dataset items through the POSTed search. No total is reported, so
-paging ends on a short page; the search's date parameters are not applied by the service, so
-quarry orders by published_date and bounds the listing itself."""
+paging follows the X-Cursor header until exhausted (avoiding the 10,000 offset cap);
+the search's date parameters are not applied by the service, so quarry orders by
+published_date and bounds the listing itself."""
 from __future__ import annotations
 
 import json
 import re
 from datetime import date
+from typing import NoReturn
 
 from quarry.adapters.base import NO_TIME, Prepared
-from quarry.catalog import Resource
+from quarry.catalog import Resource, Route
 from quarry.errors import QuarryError
 from quarry.files import File
 from quarry.http import Client, UpstreamError
@@ -38,6 +40,18 @@ def _json(text: str, what: str):
         return json.loads(text)
     except ValueError:
         raise UpstreamError(f"figshare {what}: not JSON") from None
+
+
+def _raise_422(route: Route, response) -> NoReturn:
+    try:
+        data = json.loads(response.text)
+    except ValueError:
+        data = None
+    if type(data) is dict and data.get("code") == "PaginationOffsetExceeded":
+        message = data.get("message")
+        detail = message if type(message) is str and message else "requested offset exceeded the 10,000 cap"
+        raise QuarryError("too_many_results", f"figshare search: {detail}; narrow the query or pass -n")
+    raise UpstreamError(f"POST {route.url.rstrip('/')}/articles/search: HTTP 422", status_code=422)
 
 
 def _valid(h: dict) -> date:
@@ -109,11 +123,16 @@ class Figshare:
 
         def execute(client: Client) -> tuple[Coverage, list[Result]]:
             size = min(CAP, query.limit) if query.limit else CAP
-            rows, page, stopped = [], 1, False
+            rows, cursor, seen_cursors, stopped, exhausted = [], None, set(), False, False
+            body = {"search_for": q, "item_type": 3, "page_size": size,
+                    "order": "published_date", "order_direction": "desc" if newest_first else "asc"}
             while True:
-                body = {"search_for": q, "item_type": 3, "page_size": size, "page": page,
-                        "order": "published_date", "order_direction": "desc" if newest_first else "asc"}
-                items = _json(client.request(self.route, "POST", "articles/search", json=body).text, "search")
+                headers = {"X-Cursor": cursor} if cursor is not None else None
+                response = client.request(self.route, "POST", "articles/search", json=body,
+                                          headers=headers, accept=frozenset({422}))
+                if response.status_code == 422:
+                    _raise_422(self.route, response)
+                items = _json(response.text, "search")
                 if type(items) is not list or any(type(h) is not dict for h in items):
                     raise UpstreamError("figshare search: expected a list of items")
                 for h in items:
@@ -128,13 +147,20 @@ class Figshare:
                         stopped = True
                         break
                     rows.append(result)
-                short = len(items) < size
-                if stopped or short or (query.limit and len(rows) >= query.limit):
+                next_cursor = (response.headers.get("X-Cursor") or "").strip() or None
+                if stopped or (query.limit and len(rows) >= query.limit):
                     break
-                page += 1
+                if next_cursor is None:
+                    exhausted = True
+                    break
+                if not items or next_cursor in seen_cursors:
+                    raise QuarryError("incomplete_listing",
+                                      "figshare paging returned an empty page or repeated a cursor")
+                seen_cursors.add(next_cursor)
+                cursor = next_cursor
             rows = distinct(rows)
             rows = rows[:query.limit] if query.limit else rows
-            complete = completeness(total=None, returned=len(rows), limit=query.limit, short_page=stopped or short)
+            complete = completeness(total=None, returned=len(rows), limit=query.limit, short_page=stopped or exhausted)
             match = "native" if query.native is not None else self.match
             return Coverage(self.resource.id, q, match, None, len(rows), complete), rows
 

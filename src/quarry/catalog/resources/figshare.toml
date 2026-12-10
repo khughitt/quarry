@@ -15,8 +15,13 @@ page_cap = 100
 
 [[pitfalls]]
 summary = "the search endpoint reports no total"
-handling = "paging ends on the first short page and coverage says complete: short-page"
+handling = "paging follows X-Cursor until exhausted and coverage says complete: short-page"
 evidence = "tests/fixtures/figshare/search-core.json: recorded search responses are result arrays without a total"
+
+[[pitfalls]]
+summary = "offset paging on articles/search refuses offsets past 10,000 with HTTP 422 PaginationOffsetExceeded"
+handling = "search pages with the X-Cursor response/request header instead of page numbers (walking past 10,000 items, including historical --since/--until windows that must skip newer items); if 422 PaginationOffsetExceeded is still returned, it is translated to too_many_results"
+evidence = "probe 2026-12-10: page 101 at page_size 100 returned HTTP 422 PaginationOffsetExceeded (offset 10100 > 10000), while X-Cursor paged past 12,000 items on \"cell\" without error"
 
 [[pitfalls]]
 summary = "published_since and published_until on articles/search are not applied"

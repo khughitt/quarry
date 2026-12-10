@@ -83,7 +83,8 @@ Routes:
 
 Pitfalls:
 
-- the search endpoint reports no total. Handling: paging ends on the first short page and coverage says complete: short-page.
+- the search endpoint reports no total. Handling: paging follows X-Cursor until exhausted and coverage says complete: short-page.
+- offset paging on articles/search refuses offsets past 10,000 with HTTP 422 PaginationOffsetExceeded. Handling: search pages with the X-Cursor response/request header instead of page numbers (walking past 10,000 items, including historical --since/--until windows that must skip newer items); if 422 PaginationOffsetExceeded is still returned, it is translated to too_many_results.
 - published_since and published_until on articles/search are not applied. Handling: --since and --until order the listing by published_date and bound it on the client: newest first, stopping below --since; oldest first, stopping above --until, when only --until is given.
 - a publisher supplement is one item per table or figure, each with its own DOI beside the paper's. Handling: the item keeps its own id (figshare:n) with its DOI in xrefs; resource_doi is the publication; grouping supplements under their paper is the consumer's step.
 
