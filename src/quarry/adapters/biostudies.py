@@ -8,7 +8,8 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator
-from urllib.parse import quote
+from pathlib import Path
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from quarry.adapters.base import NO_TIME, Prepared
 from quarry.catalog import Resource
@@ -22,7 +23,7 @@ from quarry.results import Coverage, Result, completeness, distinct
 CAP = 100
 FILE_LIST_WINDOW = 10_000   # a study with more files than this keeps them in lists of hundreds of MB
 BIOSTUDIES = re.compile(r"^S-[A-Z]{4}[\-\_A-Z\d]+$")          # Bioregistry's biostudies pattern
-ARRAYEXPRESS = re.compile(r"^[AEP]-\w{4}-\d+$")               # Bioregistry's arrayexpress pattern
+ARRAYEXPRESS = re.compile(r"^[AEP]-\w{4}-\d+$")               # search accession classification
 BIOMODELS = re.compile(r"^((BIOMD|MODEL)\d{10})|(BMID\d{12})$")  # Bioregistry's biomodels.db pattern
 EMPIAR = re.compile(r"^EMPIAR-(\d+)$")                         # empiar's local id is the digits
 EGEOD = re.compile(r"^E-GEOD-([1-9][0-9]*)$")
@@ -279,3 +280,95 @@ class Biostudies:
 
 def make(resource: Resource) -> Biostudies:
     return Biostudies(resource)
+
+
+__all__ = ["acquisition_seeds", "make", "successors"]
+
+_ARRAYEXPRESS_SEARCH = "/ArrayExpress/search"
+_COUNT_BEFORE = "counts/before.json"
+_COUNT_AFTER = "counts/after.json"
+_ARRAYEXPRESS_ACCESSION = re.compile(r"^[AEP]-[A-Za-z0-9_]{4}-[0-9]+$")
+_LISTING_MEMBER = re.compile(r"listings/page-([1-9][0-9]*)\.json")
+_DETAIL_MEMBER = re.compile(r"studies/([^/]+)\.json")
+
+
+def acquisition_seeds(base: str, parameters: dict) -> list[dict]:
+    organism = parameters["facet.organism"]
+    if organism != "Homo sapiens":
+        raise ValueError("BioStudies traversal requires facet.organism=Homo sapiens")
+    size = parameters["pageSize"]
+    if type(size) is not int or not 1 <= size <= CAP:
+        raise ValueError(f"BioStudies traversal requires an integer pageSize from 1 to {CAP}")
+    query = urlencode({"facet.organism": organism, "page": 1, "pageSize": 1})
+    return [{"url": f"{base}{_ARRAYEXPRESS_SEARCH}?{query}", "member": _COUNT_BEFORE}]
+
+
+def _listing_request(search_url: str, parameters: dict, ordinal: int, cursor: str | None = None) -> dict:
+    query = {"facet.organism": parameters["facet.organism"], "pageSize": parameters["pageSize"],
+             "pagination": "cursor"}
+    if cursor is not None:
+        query["cursor"] = cursor
+    return {"url": f"{search_url}?{urlencode(query)}", "member": f"listings/page-{ordinal}.json"}
+
+
+def _listing_children(plan: dict, request: dict, data: dict, ordinal: int) -> list[dict]:
+    hits = data.get("hits")
+    if not isinstance(hits, list):
+        raise ValueError("BioStudies listing requires a hits list")
+    cursor = data.get("nextCursor")
+    if "nextCursor" not in data or (cursor is not None and (not isinstance(cursor, str) or not cursor)):
+        raise ValueError("BioStudies listing requires nextCursor as null or a nonempty string")
+
+    count_url = plan["seeds"][0]["url"]
+    search_url = count_url.split("?", 1)[0]
+    base = search_url.removesuffix(_ARRAYEXPRESS_SEARCH)
+    children = []
+    accessions = set()
+    for hit in hits:
+        accession = hit.get("accession") if isinstance(hit, dict) else None
+        if not isinstance(accession, str) or not _ARRAYEXPRESS_ACCESSION.fullmatch(accession):
+            raise ValueError(f"invalid ArrayExpress accession {accession!r}")
+        if accession in accessions:
+            raise ValueError(f"duplicate ArrayExpress accession {accession!r}")
+        accessions.add(accession)
+        children.append({"url": f"{base}/studies/{accession}", "member": f"studies/{accession}.json"})
+
+    if cursor is None:
+        children.append({"url": count_url, "member": _COUNT_AFTER})
+    else:
+        if not hits:
+            raise ValueError("empty BioStudies listing has a continuation")
+        request_cursor = dict(parse_qsl(urlsplit(request["url"]).query)).get("cursor")
+        if cursor == request_cursor:
+            raise ValueError("BioStudies listing repeats its request cursor")
+        children.append(_listing_request(search_url, plan["parameters"], ordinal + 1, cursor))
+    return children
+
+
+def successors(plan: dict, request: dict, path: Path) -> list[dict]:
+    try:
+        data = json.loads(path.read_bytes())
+    except json.JSONDecodeError:
+        raise ValueError("BioStudies response is not JSON") from None
+    if not isinstance(data, dict):
+        raise ValueError("BioStudies response must be a JSON object")
+
+    member = request["member"]
+    if member in (_COUNT_BEFORE, _COUNT_AFTER):
+        total = data.get("totalHits")
+        if (type(total) is not int or total < 0 or data.get("isTotalHitsExact") is not True
+                or type(data.get("page")) is not int or data["page"] != 1
+                or type(data.get("pageSize")) is not int or data["pageSize"] != 1):
+            raise ValueError(f"BioStudies count {member} requires an exact total on page 1 at size 1")
+        if member == _COUNT_BEFORE:
+            search_url = plan["seeds"][0]["url"].split("?", 1)[0]
+            return [_listing_request(search_url, plan["parameters"], 1)]
+        return []
+
+    if listing := _LISTING_MEMBER.fullmatch(member):
+        return _listing_children(plan, request, data, int(listing[1]))
+    if (detail := _DETAIL_MEMBER.fullmatch(member)) and _ARRAYEXPRESS_ACCESSION.fullmatch(detail[1]):
+        if data.get("accno") != detail[1] or not isinstance(data.get("section"), dict):
+            raise ValueError(f"BioStudies detail {member} requires the requested accno and a section object")
+        return []
+    raise ValueError(f"unknown BioStudies traversal member {member!r}")

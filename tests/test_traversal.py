@@ -1,10 +1,12 @@
 """Acquisition fixtures exercise the producer and its offline successor boundary."""
 import hashlib
 import json
+from io import StringIO
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
-from quarry.traversal import Adapter, make_plan
+from quarry.traversal import Adapter, make_plan, serve
 
 # Queries from sun b94145af, scripts/phase-2b/p2b/retrieve.py.
 START = "2024-01-01T00:00:00Z"
@@ -13,9 +15,13 @@ HEK = {"event_types": ["FL", "AR", "CE"], "windows": [[START, END]]}
 DONKI = {"catalogs": {"FLR": "M2M_CATALOG", "CME": "ALL"}, "windows": [["2024-01-01", "2024-02-01"]]}
 GOES = {"observatory": "g16", "product": "flsum", "start": "2024-01-01", "end": "2024-02-01"}
 SILSO = {"series": ["SN_d_tot_V2.0"], "formats": ["txt"]}
+BIOSTUDIES = {"facet.organism": "Homo sapiens", "pageSize": 2}
+BIOSTUDIES_SEARCH = "https://www.ebi.ac.uk/biostudies/api/v1/ArrayExpress/search"
+BIOSTUDIES_STUDIES = "https://www.ebi.ac.uk/biostudies/api/v1/studies"
 
 
-@pytest.mark.parametrize("resource,params", [("hek", HEK), ("donki", DONKI), ("goes-xrs", GOES), ("silso", SILSO)])
+@pytest.mark.parametrize("resource,params", [
+    ("hek", HEK), ("donki", DONKI), ("goes-xrs", GOES), ("silso", SILSO), ("biostudies", BIOSTUDIES)])
 def test_identity_binds_implementation_and_catalog(tmp_path, resource, params):
     adapter = Adapter(resource)
     source = adapter.module_path.read_bytes()
@@ -64,7 +70,7 @@ def _check_dependencies(code):
     visit("successors")
 
 
-@pytest.mark.parametrize("resource", ["hek", "donki", "goes-xrs", "silso"])
+@pytest.mark.parametrize("resource", ["hek", "donki", "goes-xrs", "silso", "biostudies"])
 def test_membership_stays_in_hashed_module(resource):
     code = Adapter(resource).module_path.read_text()
     _check_dependencies(code)
@@ -88,17 +94,124 @@ def test_query_locator_golden(resource, params, digest):
 
 @pytest.mark.parametrize("resource,params", [
     ("hek", dict(HEK, event_types=["FL", "FL"])), ("donki", dict(DONKI, catalogs={"CME": "../unsafe"})),
-    ("goes-xrs", dict(GOES, extra=True)), ("silso", dict(SILSO, formats=["other"]))])
+    ("goes-xrs", dict(GOES, extra=True)), ("silso", dict(SILSO, formats=["other"])),
+    ("biostudies", {**BIOSTUDIES, "facet.organism": "human"}),
+    ("biostudies", dict(BIOSTUDIES, pageSize=True)),
+    ("biostudies", dict(BIOSTUDIES, pageSize=0)),
+    ("biostudies", dict(BIOSTUDIES, pageSize=101))])
 def test_invalid_provider_selectors(resource, params):
-    with pytest.raises(ValueError):
+    message = "facet.organism|pageSize" if resource == "biostudies" else None
+    with pytest.raises(ValueError, match=message):
         make_plan(resource, params)
 
 
 def test_open_refuses_changed_seeds_with_identity():
-    from io import StringIO
-    from quarry.traversal import serve
     plan = make_plan("hek", HEK)
     plan["seeds"][0]["url"] += "&extra=1"
     out = StringIO()
     serve(StringIO(json.dumps({"plan": plan}) + "\n"), out)
     assert json.loads(out.getvalue()) == {"identity": plan["traversal_identity"], "drift": "plan seeds or metadata differ"}
+
+
+def _biostudies_count(total=3, **changes):
+    return dict(page=1, pageSize=1, totalHits=total, isTotalHitsExact=True,
+                hits=[{"accession": "E-MTAB-1"}] if total else []) | changes
+
+
+def _biostudies_listing(accessions, cursor, total=8):
+    return dict(page=1, pageSize=2, totalHits=total, isTotalHitsExact=False, nextCursor=cursor,
+                hits=[{"accession": accession} for accession in accessions])
+
+
+def _biostudies_reply(tmp_path, plan, request, body):
+    held = tmp_path / "held.json"
+    held.write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8")
+    item = dict(seq=1, request=request, path=str(held))
+    frames = ({"plan": plan}, {"items": [item]}, {"sync": True})
+    out = StringIO()
+    serve(StringIO("".join(json.dumps(frame) + "\n" for frame in frames)), out)
+    opened, header, *replies, synced = map(json.loads, out.getvalue().splitlines())
+    identity = plan["traversal_identity"]
+    assert opened == {"identity": identity}
+    assert header == {"identity": identity, "count": 1}
+    assert synced == {"identity": identity, "synced": True}
+    return replies
+
+
+def _biostudies_children(tmp_path, plan, request, body):
+    *rows, done = _biostudies_reply(tmp_path, plan, request, body)
+    assert done == {"seq": 1, "done": True}
+    assert all(row["seq"] == 1 and row.keys() == {"seq", "child"} for row in rows)
+    return [row["child"] for row in rows]
+
+
+def _assert_biostudies_search(request, member, **parameters):
+    assert request["member"] == member
+    url = urlsplit(request["url"])
+    assert url._replace(query="").geturl() == BIOSTUDIES_SEARCH
+    assert parse_qs(url.query, strict_parsing=True) == {
+        "facet.organism": ["Homo sapiens"], **{key: [value] for key, value in parameters.items()}
+    }
+
+
+def test_biostudies_cursor_replay(tmp_path):
+    plan = make_plan("biostudies", BIOSTUDIES)
+    assert plan["parameters"] == BIOSTUDIES
+    assert plan["traversal"] == "biostudies-v1"
+    assert plan["politeness"] == {"www.ebi.ac.uk": 0.5}
+    seed, = plan["seeds"]
+    _assert_biostudies_search(seed, "counts/before.json", page="1", pageSize="1")
+    first, = _biostudies_children(tmp_path, plan, seed, _biostudies_count())
+    _assert_biostudies_search(first, "listings/page-1.json", pageSize="2", pagination="cursor")
+    token = "a+b/=?&"
+    ids = ["E-GEOD-5900", "E-MTAB-6105"]
+    detail1, detail2, second = _biostudies_children(tmp_path, plan, first, _biostudies_listing(ids, token))
+    _assert_biostudies_search(second, "listings/page-2.json", pageSize="2", pagination="cursor", cursor=token)
+    detail3, count_after = _biostudies_children(
+        tmp_path, plan, second, _biostudies_listing(["E-MTAB-99001"], None, total=6))
+    assert count_after == {"member": "counts/after.json", "url": seed["url"]}
+    for acc, detail in zip([*ids, "E-MTAB-99001"], [detail1, detail2, detail3], strict=True):
+        assert detail == {"member": f"studies/{acc}.json", "url": f"{BIOSTUDIES_STUDIES}/{acc}"}
+        assert _biostudies_children(tmp_path, plan, detail, {"accno": acc, "section": {}}) == []
+    assert _biostudies_children(tmp_path, plan, count_after, _biostudies_count()) == []
+
+
+def test_biostudies_zero_total_replay(tmp_path):
+    plan = make_plan("biostudies", BIOSTUDIES)
+    seed, = plan["seeds"]
+    listing, = _biostudies_children(tmp_path, plan, seed, _biostudies_count(total=0))
+    assert listing["member"] == "listings/page-1.json"
+    count_after, = _biostudies_children(tmp_path, plan, listing, _biostudies_listing([], None, total=0))
+    assert count_after == {"member": "counts/after.json", "url": seed["url"]}
+    assert _biostudies_children(tmp_path, plan, count_after, _biostudies_count(total=0)) == []
+
+
+@pytest.mark.parametrize("member,body,error", [
+    ("listings/page-2.json", "<html/>", "JSON"),
+    ("listings/page-2.json", [], "object"),
+    ("listings/page-2.json", {"hits": []}, "nextCursor"),
+    ("listings/page-2.json", {"hits": None, "nextCursor": None}, "hits"),
+    ("listings/page-2.json", _biostudies_listing(["E-GEOD-5900"], True), "nextCursor"),
+    ("listings/page-2.json", _biostudies_listing([], "next"), "empty"),
+    ("listings/page-2.json", _biostudies_listing(["E-GEOD-5900"], "current"), "repeat"),
+    ("listings/page-2.json", _biostudies_listing(["E-GEOD-5900", "E-GEOD-5900"], None), "duplicate"),
+    *[("listings/page-2.json", _biostudies_listing([acc], None), "accession")
+      for acc in ("../study", "E-GEOD-5900\n", "E-GÉOD-5900", "E-GEOD-５９００")],
+    ("listings/page-2.json", {"hits": [None], "nextCursor": None}, "accession"),
+    ("listings/page-01.json", _biostudies_listing([], None), "member"),
+    ("unexpected.json", _biostudies_count(), "member"),
+    ("studies/E-GEOD-5900.json", {"accno": "e-geod-5900", "section": {}}, "accno"),
+    ("studies/E-GEOD-5900.json", {"accno": "E-GEOD-5900", "section": []}, "section"),
+    *[(member, _biostudies_count(**change), "count")
+      for member in ("counts/before.json", "counts/after.json")
+      for change in (dict(isTotalHitsExact=False), dict(totalHits=-1), dict(totalHits=True),
+                     dict(page=True), dict(page=2), dict(pageSize=True), dict(pageSize=2))],
+])
+def test_biostudies_traversal_refuses_bad_response(tmp_path, member, body, error):
+    plan = make_plan("biostudies", BIOSTUDIES)
+    query = urlencode({**BIOSTUDIES, "pagination": "cursor", "cursor": "current"})
+    request = {"member": member, "url": f"{BIOSTUDIES_SEARCH}?{query}"}
+    reply, = _biostudies_reply(tmp_path, plan, request, body)
+    assert reply.keys() == {"seq", "error"}
+    assert reply["seq"] == 1
+    assert error in reply["error"]

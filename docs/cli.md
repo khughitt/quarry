@@ -196,7 +196,7 @@ on stderr with exit 2. See the [failure formats](output.md#findings-and-errors).
 
 `quarry files CURIE --file '*.txt' --plan` converts selected file metadata to
 a static plan. To acquire a provider query, put one parameter object in
-`params.json` and use the corresponding command below. These four plan
+`params.json` and use the corresponding command below. These five plan
 commands construct their seed requests offline.
 
 | Command | Example contents of params.json |
@@ -205,10 +205,13 @@ commands construct their seed requests offline.
 | `quarry plan donki --parameters params.json` | `{"catalogs":{"FLR":"M2M_CATALOG","CME":"ALL"},"windows":[["2024-01-01","2024-02-01"]]}` |
 | `quarry plan goes-xrs --parameters params.json` | `{"observatory":"GOES-16","product":"flsum","start":"2024-01-01","end":"2024-02-01"}` |
 | `quarry plan silso --parameters params.json` | `{"series":["SN_d_tot_V2.0"],"formats":["txt"]}` |
+| `quarry plan biostudies --parameters params.json` | `{"facet.organism":"Homo sapiens","pageSize":100}` |
 
 Redirect the plan to a file for `science acquire start --plan FILE`. HEK holds
 the full provider rows, paging separately for each event type and window.
 DONKI seeds every endpoint and date pair, including the named catalog. GOES
 selects advertised years, months and matching granules. SILSO takes expected
-file digests from the held manifest. Keep the producing Quarry revision so
-science can use the same adapter to check a sealed set offline.
+file digests from the held manifest. BioStudies walks public ArrayExpress
+studies indexed under the exact `Homo sapiens` facet, with a numbered count
+request before and after the cursor walk. Keep the producing Quarry revision
+so science can use the same adapter to check a sealed set offline.

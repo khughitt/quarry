@@ -305,3 +305,13 @@ require a reply with the same identity and `"synced":true`. Closing standard
 input finishes the operation. The identity
 hash covers the traversal name, executed adapter source and catalog resource
 bytes, each framed with its length in eight unsigned big-endian bytes.
+
+The BioStudies traversal seeds `counts/before.json` with the numbered
+ArrayExpress facet query at size 1. It follows the returned cursor chain in
+`listings/page-{ordinal}.json` and requests one `studies/{accession}.json`
+member per listing hit. The terminal listing requests `counts/after.json`
+with the same numbered query as the seed. Quarry checks each held response
+and Science replays the request graph. The Data projection checks the whole
+member set and requires both exact counts to equal the number of distinct
+accessions. The resulting evidence describes retrieval from the live index
+over the recorded interval.

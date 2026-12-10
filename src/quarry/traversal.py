@@ -15,7 +15,8 @@ from quarry.catalog import CATALOG_ROOT
 __all__ = ["Adapter", "make_plan", "serve"]
 
 _FIELDS = {"hek": {"event_types", "windows"}, "donki": {"catalogs", "windows"},
-           "goes-xrs": {"observatory", "product", "start", "end"}, "silso": {"series", "formats"}}
+           "goes-xrs": {"observatory", "product", "start", "end"}, "silso": {"series", "formats"},
+           "biostudies": {"facet.organism", "pageSize"}}
 
 
 def _strings(values):
@@ -108,8 +109,8 @@ class Adapter:
         seeds = self.provider.acquisition_seeds(self.route["url"], params)
         if not seeds:
             raise ValueError("a plan must select at least one seed")
-        # The validated vocabulary contains only ASCII strings, arrays and
-        # objects. Sorted compact JSON is RFC 8785 on that subset.
+        # Sorted compact JSON is RFC 8785 for these ASCII strings, integers,
+        # arrays and objects.
         key = hashlib.sha256(json.dumps(params, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
         return dict(title=f"{self.resource} acquisition", locator=f"instrument:quarry/{self.resource}/{key}",
                     resource=self.resource, native=[seed["url"] for seed in seeds], parameters=params,
