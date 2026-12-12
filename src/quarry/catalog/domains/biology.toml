@@ -4,8 +4,4 @@ includes = ["core"]
 resources = ["geo", "ena", "biostudies", "go", "uberon", "ncbitaxon"]
 search_default = ["geo", "ena", "biostudies"]
 filters = ["organism"]
-beliefs_contract = "biology"           # the contract science activates by this name
-beliefs_contract_version = 1           # the version this domain was written against
-
-[facet_namespaces]                     # the contract's facet namespaces, as Bioregistry prefixes
-HGNC = "hgnc"
+beliefs_contract = "biology"           # the beliefs contract of this name; quarry reads nothing else of it

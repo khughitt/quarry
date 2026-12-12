@@ -41,7 +41,7 @@ def test_search_sets_and_effective_resources():
     assert CAT.domain_filters("heliophysics") == {"during", "at", "instrument", "observatory", "measurement"}
     helio = CAT.domains["heliophysics"]
     assert helio.includes == ("core",)
-    assert helio.beliefs_contract is None and helio.beliefs_contract_version is None and helio.facet_namespaces == {}
+    assert helio.beliefs_contract is None
     assert {rid: CAT.resources[rid].roles for rid in CAT.effective_resources("biology")} == {
         "biostudies": ("repository",), "ena": ("repository",), "figshare": ("repository",), "geo": ("repository",),
         "europepmc": ("literature-index",), "pubmed": ("literature-index",), "zenodo": ("repository",),

@@ -4,8 +4,8 @@ Type: data model; document types 1. The CLI JSON formats are currently
 unversioned. This describes emitted fields, omission rules and failures for
 automation. The [CLI guide](cli.md) covers commands and diagnosis, and the
 [literature guide](literature.md) defines publication-specific availability
-fields. Catalog beliefs-contract versions and ontology release versions
-describe their own data and do not version this JSON format.
+fields. Ontology release versions describe their own data and do not
+version this JSON format.
 
 ## Record
 
@@ -219,9 +219,11 @@ strings. A scheme without a URL format causes `no_resolver`.
 ## Domains list
 
 Domains list has a `domains` array. Each row has `id` and `summary` strings,
-`includes` (domain ID array), effective `resources` (resource ID array),
-`beliefs_contract` (name string or null) and `beliefs_contract_version`
-(integer or null). Included domains contribute resources once.
+`includes` (domain ID array), effective `resources` (resource ID array)
+and `beliefs_contract` (the name of the beliefs domain contract the domain
+corresponds to, or null). The name is the only thing a domain declares about
+the contract: quarry does not read beliefs. Included domains contribute
+resources once.
 
 ## Resources list
 

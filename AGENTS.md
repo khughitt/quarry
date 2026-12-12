@@ -88,7 +88,6 @@ an invalid catalog and point to this check.
 | pitfall_incomplete | Supply nonempty summary, handling and public evidence. |
 | missing_resource, search_default_outside | List existing resource IDs and include default-search resources locally. |
 | missing_domain, include_cycle | Correct includes and remove inclusion cycles. |
-| unmapped_facet_namespace | Map the facet namespace to a known prefix. |
 
 An ops-docs region mismatch needs `just docs`. Marker/type findings need
 the authored reference corrected. A CLI-surface failure needs the live parser

@@ -122,8 +122,6 @@ class Domain:
     includes: tuple[str, ...] = ()
     filters: tuple[str, ...] = ()
     beliefs_contract: str | None = None
-    beliefs_contract_version: int | None = None
-    facet_namespaces: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -212,8 +210,7 @@ def _strs(table: dict, where: str, key: str, required: bool = False) -> tuple[st
 ROUTE_KEYS = {"kind", "url", "min_interval", "service", "auth", "reports_total", "key_env",
               "keyed_min_interval", "key_param", "key_header", "key_scheme", "page_cap"}
 RESOURCE_KEYS = {"id", "name", "roles", "prefixes", "local_prefixes", "bare_normalize", "fairsharing", "adapter", "routes", "pitfalls"}
-DOMAIN_KEYS = {"id", "summary", "includes", "resources", "search_default", "filters", "beliefs_contract",
-               "beliefs_contract_version", "facet_namespaces"}
+DOMAIN_KEYS = {"id", "summary", "includes", "resources", "search_default", "filters", "beliefs_contract"}
 
 
 def _route(t: dict, where: str) -> Route:
@@ -263,16 +260,11 @@ def _resource(t: dict, where: str) -> Resource:
 
 def _domain(t: dict, where: str) -> Domain:
     _only(t, where, DOMAIN_KEYS)
-    namespaces = _get(t, where, "facet_namespaces", dict, {})
-    if any(type(v) is not str for v in namespaces.values()):
-        raise CatalogError(where, "'facet_namespaces' values must be strings")
     return Domain(
         id=_get(t, where, "id", str), summary=_get(t, where, "summary", str),
         resources=_strs(t, where, "resources", True), search_default=_strs(t, where, "search_default", True),
         includes=_strs(t, where, "includes"), filters=_strs(t, where, "filters"),
-        beliefs_contract=_get(t, where, "beliefs_contract", str, None),
-        beliefs_contract_version=_get(t, where, "beliefs_contract_version", int, None),
-        facet_namespaces=dict(namespaces))
+        beliefs_contract=_get(t, where, "beliefs_contract", str, None))
 
 
 def _read(root: Path, sub: str, parse) -> dict:
@@ -389,9 +381,6 @@ def check(catalog: Catalog, registry: PrefixLookup, modules: list[str] | None = 
         for inc in d.includes:
             if inc not in catalog.domains:
                 add("missing_domain", where, f"no domain {inc!r}")
-        for ns, prefix in d.facet_namespaces.items():
-            if registry.canonical(prefix) is None:
-                add("unmapped_facet_namespace", where, f"{ns} maps to {prefix!r}, which is not a known prefix")
         if _cycles(catalog, d.id):
             add("include_cycle", where, f"{d.id} includes itself through {', '.join(d.includes)}")
     return found

@@ -34,6 +34,15 @@ def test_domains_list_json():
     assert out.exit_code == 0
     rows = {d["id"]: d for d in json.loads(out.stdout)["domains"]}
     assert rows["biology"]["includes"] == ["core"] and rows["biology"]["beliefs_contract"] == "biology"
+    assert set(rows["biology"]) == {"id", "summary", "includes", "resources", "beliefs_contract"}
+    assert rows["core"]["beliefs_contract"] is None
+
+
+def test_domains_list_pretty_names_the_contract():
+    out = invoke("domains", "list", "--pretty")
+    assert out.exit_code == 0
+    lines = {line.split("\t")[0]: line.split("\t") for line in out.stdout.splitlines()}
+    assert lines["biology"][-1] == "biology" and lines["core"][-1] == "-" and len(lines["biology"]) == 3
 
 
 def test_resources_list_filters_by_role(make_catalog):

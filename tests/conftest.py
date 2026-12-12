@@ -16,7 +16,6 @@ resources = {resources}
 search_default = {search}
 filters = ["organism"]
 beliefs_contract = "biology"
-beliefs_contract_version = 1
 '''
 
 

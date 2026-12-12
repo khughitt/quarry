@@ -51,10 +51,6 @@ resources = ["ena"]
 search_default = ["ena"]
 filters = ["organism"]
 beliefs_contract = "biology"
-beliefs_contract_version = 1
-
-[facet_namespaces]
-HGNC = "hgnc"
 """
 
 CORE = """
@@ -83,7 +79,7 @@ def test_load_reads_resources_and_domains(good):
     ena = cat.resources["ena"]
     assert ena.roles == ("repository",) and ena.routes[0].service == "ebi-ena"
     assert ena.routes[0].min_interval == 0.5 and ena.routes[0].reports_total is True
-    assert cat.domains["biology"].facet_namespaces == {"HGNC": "hgnc"}
+    assert cat.domains["biology"].beliefs_contract == "biology" and cat.domains["core"].beliefs_contract is None
 
 
 def test_lens_merges_included_domains(good):
@@ -127,6 +123,19 @@ def test_loader_refuses_malformed_files(tmp_path, text, detail):
     assert caught.value.kind == "catalog_invalid" and detail in caught.value.detail
 
 
+@pytest.mark.parametrize("retired, key", [
+    ("beliefs_contract_version = 1\n", "beliefs_contract_version"),
+    ('\n[facet_namespaces]\nHGNC = "hgnc"\n', "facet_namespaces"),
+])
+def test_loader_refuses_the_retired_beliefs_keys(tmp_path, retired, key):
+    """A domain names its beliefs contract and declares nothing else about it."""
+    root = write(tmp_path, {"ena": ENA}, {"core": CORE, "biology": BIOLOGY + retired})
+    with pytest.raises(CatalogError) as caught:
+        catalog.load(root)
+    assert caught.value.kind == "catalog_invalid" and f"unknown keys ['{key}']" in caught.value.detail
+    assert "domains/biology.toml" in caught.value.detail
+
+
 def test_loader_refuses_scalar_pitfall(tmp_path):
     malformed = ENA[:ENA.index("[[pitfalls]]")].replace("[[routes]]", "pitfalls = [1]\n\n[[routes]]")
     root = write(tmp_path, {"ena": malformed}, {"core": CORE})
@@ -166,7 +175,6 @@ def test_check_finds_a_prefix_owned_twice(tmp_path):
     (lambda t: t.replace('resources = ["ena"]', 'resources = ["ena", "geo"]'), "missing_resource"),
     (lambda t: t.replace('includes = ["core"]', 'includes = ["chemistry"]'), "missing_domain"),
     (lambda t: t.replace('search_default = ["ena"]', 'search_default = ["ena", "x"]'), "search_default_outside"),
-    (lambda t: t.replace('HGNC = "hgnc"', 'HGNC = "hugo"'), "unmapped_facet_namespace"),
 ])
 def test_check_findings_on_domains(tmp_path, edit, kind):
     root = write(tmp_path, {"ena": ENA}, {"core": CORE, "biology": edit(BIOLOGY)})

@@ -32,8 +32,7 @@ def domains_list(ctx: click.Context) -> None:
     """List the domains, their resources and beliefs contracts."""
     env = context.open_env()
     rows = [{"id": d.id, "summary": d.summary, "includes": list(d.includes),
-             "resources": env.catalog.effective_resources(d.id), "beliefs_contract": d.beliefs_contract,
-             "beliefs_contract_version": d.beliefs_contract_version}
+             "resources": env.catalog.effective_resources(d.id), "beliefs_contract": d.beliefs_contract}
             for d in sorted(env.catalog.domains.values(), key=lambda d: d.id)]
     emit(ctx, {"domains": rows},
          "\n".join(f"{r['id']}\t{', '.join(r['resources']) or '-'}\t{r['beliefs_contract'] or '-'}" for r in rows))
