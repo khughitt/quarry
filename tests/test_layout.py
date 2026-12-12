@@ -19,7 +19,7 @@ ROOT_SOURCE_SUFFIXES = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".rs", ".go
 LAYERS: tuple[tuple[str, ...], ...] = (
     ("errors", "files", "query"),
     ("results", "catalog"),
-    ("http", "ids", "lens", "acquisition"),
+    ("http", "ids", "lens", "acquisition", "traversal"),
     ("terms", "directory", "skills", "testing"),
     ("adapters",),
     ("search", "context", "output"),
@@ -189,13 +189,14 @@ def test_cli_entry_point_dispatches_to_commands_package() -> None:
     commands_dir = PACKAGE / "commands"
     assert (commands_dir / "__init__.py").is_file()
     cmd_files = sorted(p.name for p in commands_dir.glob("*.py") if p.name not in {"__init__.py", "_state.py"})
-    assert cmd_files == ["catalog.py", "id.py", "records.py", "skills.py", "term.py"]
+    assert cmd_files == ["catalog.py", "id.py", "records.py", "skills.py", "term.py", "traversal.py"]
 
     cli_tree = ast.parse((PACKAGE / "cli.py").read_text(encoding="utf-8"))
     defined_funcs = {n.name for n in cli_tree.body if isinstance(n, ast.FunctionDef)}
     assert defined_funcs <= {"hoist_globals", "main", "help_command"}
     assert set(main.commands) == {
-        "check", "domains", "files", "help", "id", "resources", "search", "show", "skills", "term"
+        "check", "domains", "files", "help", "id", "plan", "resources", "search", "show", "skills",
+        "successors", "term",
     }
 
 
