@@ -19,10 +19,10 @@ ROOT_SOURCE_SUFFIXES = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".rs", ".go
 LAYERS: tuple[tuple[str, ...], ...] = (
     ("errors", "files", "query"),
     ("results", "catalog"),
-    ("http", "ids", "lens", "acquisition", "traversal"),
+    ("http", "ids", "lens", "acquisition"),
     ("terms", "directory", "skills", "testing"),
     ("adapters",),
-    ("search", "context", "output"),
+    ("search", "context", "output", "traversal"),
     ("commands",),
     ("cli",),
 )
