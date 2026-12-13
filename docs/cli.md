@@ -149,10 +149,14 @@ uv run quarry show geo:GSE24080 --samples --json
 ```
 
 `--samples` accepts a GEO series accession. It requests GEO's brief sample
-headers, which lets you check available characteristics, sample counts and
+headers, which lets you check available characteristics, channel counts, the
+submitted processing statements, sample counts and
 value distributions without retrieving the series description or expression
 tables. The pretty table shows the number of samples with each field, the
-number of distinct values and their frequencies or numeric range. JSON
+number of distinct values and their frequencies or numeric range, with each
+processing line on its own line, sorted by text; use `--sample-rows` to read
+them in submission order. A field reported for fewer samples than
+the series has is unknown for the rest. JSON
 includes all value counts. Sample totals count GEO accessions. To determine
 donor coverage, inspect the submitted donor identifiers when present. A
 SuperSeries can share samples with its SubSeries.

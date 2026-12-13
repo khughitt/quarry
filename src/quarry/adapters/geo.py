@@ -36,6 +36,7 @@ GPL_RELATIONS = frozenset({"Alternative to", "Affiliated with"})
 
 _ACCESSION = re.compile(r"GSM[1-9][0-9]*")
 _SAMPLE_ATTRIBUTE = re.compile(r"!Sample_([A-Za-z0-9_/]+)[ \t]*=(.*)")
+_SAMPLE_FIELDS = frozenset({"title", "platform_id", "type", "data_processing"})
 _CHANNEL_FIELD = re.compile(r"(?:characteristics|source_name|molecule|organism)_ch[1-9][0-9]*")
 _CHARACTERISTIC_SEPARATOR = re.compile(r":(?:[ \t]+|$)")
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
@@ -219,7 +220,11 @@ def _sample_headers(text: str, series: str) -> Iterator[tuple[str, dict[str, lis
             if value != sample:
                 raise UpstreamError(f"GEO {series}: sample accession does not match {sample}")
             confirmed = True
-        elif value and (field in {"title", "platform_id", "type"} or _CHANNEL_FIELD.fullmatch(field)):
+        elif field == "channel_count":
+            if field in fields or not POS_INT.fullmatch(value):
+                raise UpstreamError(f"GEO {series}: {sample} needs one positive integer channel_count")
+            fields[field].append(value)
+        elif value and (field in _SAMPLE_FIELDS or _CHANNEL_FIELD.fullmatch(field)):
             fields[field].append(value)
 
     if sample is None:
@@ -333,7 +338,8 @@ class Geo:
             for accession, fields in headers:
                 submitted = {
                     field: values for field, values in fields.items()
-                    if field == "title" or field.startswith(("source_name_", "characteristics_"))
+                    if field in ("title", "channel_count", "data_processing")
+                    or field.startswith(("source_name_", "characteristics_"))
                 }
                 samples.append({"id": f"geo:{accession}", "fields": submitted})
             return {"id": series, "resource": "geo", "sample_count": len(samples), "samples": samples}

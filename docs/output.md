@@ -53,8 +53,9 @@ heliophysics entry is omitted as well.
 
 `show --samples` emits the canonical series `id`, `resource` equal to `geo`,
 `sample_count` for the number of GEO sample records returned, and a `fields`
-array. Fields include platform ID, sample type, and source name, molecule,
-organism and submitter characteristics by channel, when supplied.
+array. Fields include platform ID, sample type, `channel_count`,
+`data_processing`, and source name, molecule, organism and submitter
+characteristics by channel, when supplied.
 
 | Field row key | Meaning |
 | --- | --- |
@@ -69,6 +70,16 @@ An empty `fields` array means the returned samples supplied no nonempty
 value for the reported fields. Totals count samples and do not infer
 donors. Sample titles, descriptions and expression data are omitted.
 
+`channel_count` and `data_processing` are the submitter's statements as GEO
+serves them. Every `channel_count` is a positive integer; an empty,
+non-integer or repeated one fails the request with `upstream_failed`. A
+`data_processing` statement can span several values per sample. When either
+row's `sample_count` is below the report's `sample_count`, the remaining
+samples did not state it; a row that is absent means no sample did. Neither
+case implies a single channel or unprocessed data. `value_counts` sorts
+distinct `data_processing` lines by text, so the listing is not the order of
+processing steps; `--sample-rows` keeps each sample's submission order.
+
 ## GEO sample rows
 
 `show --sample-rows` emits the canonical series `id`, `resource` equal to
@@ -78,11 +89,11 @@ GSM accession in response order.
 | Sample row key | Meaning |
 | --- | --- |
 | `id` | Canonical sample CURIE, such as `geo:GSM1`. |
-| `fields` | Object containing the submitted `title`, `source_name_ch<N>` and `characteristics_ch<N>` fields when present. Each key maps to an array of trimmed values in submission order, including repeats. |
+| `fields` | Object containing the submitted `title`, `channel_count`, `data_processing`, `source_name_ch<N>` and `characteristics_ch<N>` fields when present. Each key maps to an array of trimmed values in submission order, including repeats. |
 
 Characteristics retain their submitted labels and text, including an explicit
 empty value such as `tissue:`. Entirely blank or absent fields have no key,
-and a sample without any of these fields has an empty `fields` object.
+except that a blank `channel_count` fails the request, and a sample without any of these fields has an empty `fields` object.
 The full response must pass validation before any rows are emitted.
 
 ## Search report

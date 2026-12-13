@@ -121,7 +121,10 @@ def _pretty_samples(report: dict) -> str:
         field = row["field"]
         if "key" in row:
             field += f" ({json.dumps(row['key'], ensure_ascii=False)[1:-1]})"
-        if bounds := row.get("numeric_range"):
+        if row["field"] == "data_processing":      # statements are sentences: one per line, under the row
+            values = "".join(f"\n    {json.dumps(value, ensure_ascii=False)} × {count}"
+                             for value, count in row["value_counts"].items())
+        elif bounds := row.get("numeric_range"):
             values = f"{bounds['min']}–{bounds['max']}"
         else:
             values = ", ".join(f"{json.dumps(value, ensure_ascii=False)} × {count}"

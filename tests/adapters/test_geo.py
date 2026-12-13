@@ -775,6 +775,9 @@ SAMPLE_METADATA = """^SAMPLE = GSM1
 !Sample_platform_id = GPL570
 !Sample_source_name_ch1 = blood
 !Sample_molecule_ch1 = total RNA
+!Sample_channel_count = 2
+!Sample_data_processing = RMA normalized. Log2 values.
+!Sample_data_processing = Batch corrected.
 !Sample_characteristics_ch1 = age: 40
 !Sample_characteristics_ch1 = Age: 40
 !Sample_characteristics_ch1 = donor: P:1
@@ -785,6 +788,8 @@ SAMPLE_METADATA = """^SAMPLE = GSM1
 ^SAMPLE = GSM2
 !Sample_geo_accession = GSM2
 !Sample_platform_id = GPL570
+!Sample_channel_count = 1
+!Sample_data_processing = RMA normalized. Log2 values.
 !Sample_source_name_ch1 = blood
 !Sample_characteristics_ch1 = age: 62.5
 !Sample_characteristics_ch1 = donor: P:1
@@ -794,6 +799,7 @@ SAMPLE_METADATA = """^SAMPLE = GSM1
 !Sample_characteristics_ch1 = score: 2
 ^SAMPLE = GSM3
 !Sample_geo_accession = GSM3
+!Sample_data_processing =
 !Sample_characteristics_ch1 = age: 30 years
 !Sample_characteristics_ch1 = tissue: blood
 """
@@ -829,6 +835,13 @@ def test_show_samples_reports_metadata_without_fetching_series_text(monkeypatch)
     assert fields["source_name_ch1", None]["value_counts"] == {"blood": 2}
     assert fields["molecule_ch1", None]["value_counts"] == {"total RNA": 1}
     assert fields["platform_id", None]["value_counts"] == {"GPL570": 2}
+    assert fields["channel_count", None] == {
+        "field": "channel_count", "sample_count": 2, "distinct_count": 2, "value_counts": {"1": 1, "2": 1},
+    }
+    assert fields["data_processing", None] == {
+        "field": "data_processing", "sample_count": 2, "distinct_count": 2,
+        "value_counts": {"Batch corrected.": 1, "RMA normalized. Log2 values.": 2},
+    }
     assert ("title", None) not in fields
     assert ("contact_zip/postal_code", None) not in fields
 
@@ -839,6 +852,15 @@ def test_show_samples_reports_decimal_range_and_missing_sample_count(monkeypatch
     assert result.exit_code == 0, result.output
     assert "3 GEO samples" in result.stdout
     assert 'characteristics_ch1 (age)\t2\t2\t40–62.5' in result.stdout
+
+
+def test_show_samples_pretty_lists_each_processing_statement_on_its_own_line(monkeypatch):
+    _sample_replay(monkeypatch, SAMPLE_METADATA)
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", "--samples", "--pretty"])
+    assert result.exit_code == 0, result.output
+    assert ('data_processing\t2\t2\t\n'
+            '    "Batch corrected." × 1\n'
+            '    "RMA normalized. Log2 values." × 2\n') in result.stdout
 
 
 def test_show_sample_rows_preserves_submitted_metadata(monkeypatch):
@@ -860,6 +882,8 @@ def test_show_sample_rows_preserves_submitted_metadata(monkeypatch):
                 "fields": {
                     "title": ["ignored sample title"],
                     "source_name_ch1": ["blood"],
+                    "channel_count": ["2"],
+                    "data_processing": ["RMA normalized. Log2 values.", "Batch corrected."],
                     "characteristics_ch1": [
                         "age: 40", "Age: 40", "donor: P:1", "tissue: blood", "tissue: plasma", "score: -1.25",
                     ],
@@ -870,6 +894,8 @@ def test_show_sample_rows_preserves_submitted_metadata(monkeypatch):
                 "id": "geo:GSM2",
                 "fields": {
                     "source_name_ch1": ["blood"],
+                    "channel_count": ["1"],
+                    "data_processing": ["RMA normalized. Log2 values."],
                     "characteristics_ch1": ["age: 62.5", "donor: P:1", "tissue:", "free text", "score: 2"],
                 },
             },
@@ -916,6 +942,18 @@ def test_show_sample_metadata_rejects_invalid_or_nonbrief_responses(monkeypatch,
     result = CliRunner().invoke(main, ["show", "geo:GSE24080", flag, "--json"])
     assert result.exit_code == 1 and result.stdout == ""
     assert json.loads(result.stderr)["error"]["kind"] == "upstream_failed"
+
+
+@pytest.mark.parametrize("flag", ["--samples", "--sample-rows"])
+@pytest.mark.parametrize("values", [[""], ["0"], ["-1"], ["01"], ["1.0"], ["two"], ["1", "1"]])
+def test_show_sample_metadata_rejects_invalid_channel_count(monkeypatch, values, flag):
+    lines = "".join(f"!Sample_channel_count = {value}\n" for value in values)
+    _sample_replay(monkeypatch, f"^SAMPLE = GSM1\n!Sample_geo_accession = GSM1\n{lines}")
+    result = CliRunner().invoke(main, ["show", "geo:GSE24080", flag, "--json"])
+    assert result.exit_code == 1 and result.stdout == ""
+    error = json.loads(result.stderr)["error"]
+    assert error["kind"] == "upstream_failed"
+    assert error["detail"] == "GEO geo:GSE24080: GSM1 needs one positive integer channel_count"
 
 
 @pytest.mark.parametrize("flag", ["--samples", "--sample-rows"])
