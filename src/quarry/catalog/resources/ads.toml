@@ -29,3 +29,8 @@ evidence = "sun phase-1 survey probes/ads/07"
 summary = "API documentation pages are a client-side application (curl gets HTTP 202 with an empty body) and ADS is metadata-only in quarry"
 handling = "rate limits (x-ratelimit-limit: 5000 per token per day observed in headers) and terms are read in a browser; files returns an empty inventory and abstracts are omitted"
 evidence = "sun phase-1 survey probes/ads/02, 03, 08"
+
+[[pitfalls]]
+summary = "ADS abs: searches abstract, title and keyword with synonym expansion (including antonym conflation such as unsolved -> solve/solving/solver) and strips stopwords even inside quotes and under exact-match (=)"
+handling = "ordinary searches report match: expanded; in --native queries use =abs:\"...\" (or abs:=\"...\") to disable synonym and plural expansion and list needed inflections explicitly, use abstract: to exclude title/keyword, and dry-run (-n 1) suspect modifier words (for example outstanding or singular question) because stopword removal still turns =abs:\"outstanding problems\" into =abs:\"problems\""
+evidence = "quarry-217918 ADS n=1 dry-run probes (2026-12-14): abs:\"unsolved\" == abs:\"solve\" (661 vs =abs:\"unsolved\" 38); abs:\"outstanding\" == =abs:\"outstanding\" == base (20649); =abs:\"outstanding problems\" == =abs:\"problems\" (262); =abs:\"open question\" == =abs:\"open\" (993)"

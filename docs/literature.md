@@ -201,6 +201,38 @@ year-only `2012-00-00` record in a sub-year window), the search fails with
 Stable offset paging checks `numFound` consistency and distinct bibcodes across
 pages.
 
+#### ADS query matching (`abs:`, synonyms, `=` exact match, and stopwords)
+
+Ordinary `--in ads` searches quote phrases without a field qualifier and report
+`match: expanded` (`--exact` is refused). When authoring `--native` ADS queries,
+account for three ADS Solr text-analysis behaviors:
+
+- **Field scope (`abs:` vs `abstract:`):** `abs:` searches `abstract`, `title`
+  and `keyword` combined; use `abstract:` to restrict to the abstract text
+  alone.
+- **Synonym and inflection expansion (`=` disables it):** Un-prefixed text
+  clauses (including quoted phrases such as `abs:"open problems"` or
+  `abs:"unsolved"`) run through ADS's synonym tables. That expands singular and
+  plural forms and can also conflate morphologically related terms with opposite
+  meanings (for example, `abs:"unsolved"` expands to `solve`/`solved`/`solving`/
+  `solver`, returning the same count as `abs:"solve"`). Prefixing the field or
+  value with `=` (`=abs:"unsolved"`, `=abs:("a" OR "b")`, or `abs:="open
+  problems"`) disables synonym expansion while staying case-insensitive for
+  ordinary words. Because `=` also disables singular/plural expansion, list
+  required inflections explicitly (for example,
+  `=abs:("open problem" OR "open problems")`).
+- **Stopword removal (still applies inside quotes and under `=`):** ADS strips
+  its configured stopwords (`ads_text.kill`) from quoted phrases even when `=`
+  is present. A phrase that loses a stopword silently narrows to its remaining
+  tokens (for example, `"outstanding"` and singular `"question"` are stopwords,
+  so both `abs:"outstanding problems"` and `=abs:"outstanding problems"` degrade
+  to `problems`, and `=abs:"open question"` degrades to `=abs:"open"`, while
+  plural `"questions"` is retained). A clause containing only stopwords drops
+  out and matches the unfiltered base query. When a `--native` phrase count
+  looks unexpectedly large, dry-run (`-n 1`) the suspect word alone against the
+  base filter (or compare the phrase count to the non-modifier noun alone) to
+  confirm ADS did not strip it.
+
 ### arXiv (`arxiv`)
 
 Ordinary `--in arxiv` searches apply `cat:astro-ph.SR` across every lens
