@@ -22,7 +22,7 @@ from quarry.results import Coverage, Result, completeness, distinct
 # ADS caps rows at 2000 per request; a listing within the cap is one request, so its
 # numFound cannot drift between pages.
 PAGE_SIZE = 2000
-FIELDS = "bibcode,title,pubdate,pub,doi,identifier"
+FIELDS = "bibcode,title,pubdate,pub,doi,identifier,citation_count"
 PUBDATE_RE = re.compile(r"^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?$")
 LEGACY_ARXIV_VERSIONED = re.compile(r"^(.+/[0-9]{7})v[0-9]+$")
 
@@ -167,6 +167,14 @@ def _row(doc: dict, registry: Registry, *, query: Query | None = None) -> Result
             if item.lower().startswith("arxiv:"):
                 xrefs.append(_arxiv_xref(item[6:], registry))
 
+    raw_citations = doc.get("citation_count")
+    if raw_citations is None:
+        domain_fields: dict[str, dict[str, str]] = {}
+    elif type(raw_citations) is not int or raw_citations < 0:
+        raise UpstreamError("ads record: citation_count is not a nonnegative integer")
+    else:
+        domain_fields = {"ads": {"citation_count": str(raw_citations)}}
+
     return Result(
         id=identity,
         resource="ads",
@@ -175,6 +183,7 @@ def _row(doc: dict, registry: Registry, *, query: Query | None = None) -> Result
         date=display_date,
         summary=summary,
         xrefs=tuple(dict.fromkeys(xrefs)),
+        domain_fields=domain_fields,
     )
 
 

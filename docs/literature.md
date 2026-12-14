@@ -183,7 +183,9 @@ ADS owns the canonical `bibcode` prefix and requires a Bearer token in the
 without `ADS_DEV_KEY` refuse before transport with `missing_required_key`, and
 credentials are never echoed into `Coverage.native`, traces or error details.
 Cross-references (`doi:`, `arxiv:`) are validated through `refs` and emitted in
-`xrefs`.
+`xrefs`. When ADS reports a nonnegative integer `citation_count`, Quarry emits
+it as a decimal string at `domain_fields.ads.citation_count` (preserving `"0"`
+and omitting the field and `ads` namespace when unavailable).
 
 ADS `pubdate` values carry year (`YYYY-00-00`), month (`YYYY-MM-00`) or day
 (`YYYY-MM-DD`) precision. Quarry emits `date` at its known precision (`YYYY`,

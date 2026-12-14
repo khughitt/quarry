@@ -370,3 +370,78 @@ def test_ads_refuses_time_exact_and_domain_filters_and_exposes_catalog(monkeypat
     assert info["routes"][0]["key_env"] == "ADS_DEV_KEY"
     assert info["routes"][0]["key_header"] == "Authorization"
     assert info["routes"][0]["key_scheme"] == "bearer"
+
+
+def test_ads_citation_count_request_and_mapping():
+    adp = adapter()
+    doc_low = {**DOC1, "citation_count": 10}
+    doc_zero = {**DOC2, "citation_count": 0}
+    doc_high = {**DOC_YEAR_ONLY, "citation_count": 50}
+    doc_absent = {"bibcode": "2022SoPh..297....1A", "title": ["Absent count"], "pubdate": "2022-01-00"}
+    doc_null = {"bibcode": "2022SoPh..297....2B", "title": ["Null count"], "pubdate": "2022-02-00", "citation_count": None}
+
+    client, seen, pending = keyed_client([envelope(5, [doc_low, doc_zero, doc_high, doc_absent, doc_null])])
+    with client:
+        cov, rows = adp.search(client, Query(phrases=("AIA",)))
+
+    assert pending == [] and len(seen) == 1
+    fl_fields = seen[0].url.params["fl"].split(",")
+    assert "citation_count" in fl_fields
+    assert "abstract" not in fl_fields
+    assert seen[0].url.params["sort"] == "bibcode asc"
+    assert (cov.total, cov.returned, cov.complete) == (5, 5, "total")
+    assert [r.id for r in rows] == [
+        f"bibcode:{BIB1}", f"bibcode:{BIB2}", f"bibcode:{BIB3}",
+        "bibcode:2022SoPh..297....1A", "bibcode:2022SoPh..297....2B",
+    ]
+    assert rows[0].domain_fields == {"ads": {"citation_count": "10"}}
+    assert rows[1].domain_fields == {"ads": {"citation_count": "0"}}
+    assert rows[2].domain_fields == {"ads": {"citation_count": "50"}}
+    assert rows[3].domain_fields == {}
+    assert rows[4].domain_fields == {}
+    assert rows[1].as_dict()["domain_fields"] == {"ads": {"citation_count": "0"}}
+    assert rows[3].as_dict()["domain_fields"] == {}
+
+    client_show, seen_show, _ = keyed_client([envelope(1, [doc_zero])])
+    with client_show:
+        rec = adp.show(client_show, Curie("bibcode", BIB2))
+    assert "citation_count" in seen_show[0].url.params["fl"].split(",")
+    assert rec.domain_fields == {"ads": {"citation_count": "0"}}
+
+
+def test_ads_citation_count_cli_json_output(monkeypatch):
+    docs = [
+        {**DOC1, "citation_count": 10},
+        {**DOC2, "citation_count": 0},
+        {**DOC_YEAR_ONLY, "citation_count": 50},
+        {"bibcode": "2022SoPh..297....1A", "title": ["No citations reported"], "pubdate": "2022-01-00"},
+    ]
+    client, seen, _ = keyed_client([envelope(4, docs)])
+    monkeypatch.setattr(context, "make_client", lambda trace: client)
+
+    out = invoke("search", "--in", "ads", "--native", 'title:"AIA"')
+    assert out.exit_code == 0, out.stderr
+    assert "citation_count" in seen[0].url.params["fl"].split(",")
+
+    payload = json.loads(out.stdout)
+    assert payload["coverage"] == [{
+        "resource": "ads",
+        "native": 'title:"AIA"',
+        "match": "native",
+        "total": 4,
+        "returned": 4,
+        "complete": "total",
+    }]
+    assert [(r["id"], r["domain_fields"]) for r in payload["results"]] == [
+        (f"bibcode:{BIB1}", {"ads": {"citation_count": "10"}}),
+        (f"bibcode:{BIB2}", {"ads": {"citation_count": "0"}}),
+        (f"bibcode:{BIB3}", {"ads": {"citation_count": "50"}}),
+        ("bibcode:2022SoPh..297....1A", {}),
+    ]
+
+
+@pytest.mark.parametrize("bad_count", [-1, True, False, "10", 1.5, [10], {}])
+def test_ads_malformed_citation_count_fails(bad_count):
+    with pytest.raises(QuarryError) as caught:
+        ads._row({**DOC1, "citation_count": bad_count}, Registry.default())
+    assert caught.value.kind == "upstream_failed"

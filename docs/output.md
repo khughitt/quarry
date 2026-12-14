@@ -21,7 +21,7 @@ Plain `show` emits one record. Search results use the same record structure.
 | `summary` | Optional summary string. Omitted when unknown. |
 | `xrefs` | Always-present array of canonical cross-reference CURIE strings. |
 | `publication` | Optional publication CURIE. Omitted when unknown. |
-| `domain_fields` | Always-present object mapping domain names to string-valued field objects. |
+| `domain_fields` | Always-present object mapping domain or provider namespaces to string-valued field objects. |
 
 Primary IDs and cross-references use canonical prefixes. Invalid primary
 metadata causes `upstream_failed`. Provider-specific interpretation belongs
@@ -48,6 +48,11 @@ under `domain_fields.heliophysics` when supplied by the provider (such as
 `spase_version`, `wavelength`, `jpip_uri`, `requested_at`, `series` and
 `product`). Unavailable values are omitted. When none is available, the
 heliophysics entry is omitted as well.
+
+NASA ADS metadata uses `domain_fields.ads`. Its optional `citation_count` is a
+nonnegative decimal integer string reported by ADS, preserving an explicit
+`"0"`. Unavailable counts are omitted, and when no ADS field is available, the
+`ads` entry is omitted as well.
 
 ## GEO sample metadata report
 
