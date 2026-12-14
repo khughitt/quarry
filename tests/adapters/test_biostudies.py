@@ -13,7 +13,7 @@ from quarry import context, search
 from quarry.adapters import biostudies
 from quarry.cli import main
 from quarry.errors import QuarryError
-from quarry.ids import Curie
+from quarry.ids import Curie, Registry, Scheme
 from quarry.query import Query
 from quarry.testing import ReplayTransport, exchange, replay_client
 from tests.recordings.biostudies import E_GEOD_5900, S_BIAD144, S_BSST1234, SMOLDERING
@@ -65,19 +65,73 @@ def test_exact_total_pages_until_the_total_and_maps_ids_xrefs_and_publication():
 
 def test_hits_from_other_archives_keep_their_own_prefixes():
     q, _ = biostudies.compile_query(Query(phrases=("myeloma",)))
-    hits = [hit("MODEL1908290002"), hit("BIOMD0000000001"), hit("EMPIAR-10058")]
-    client = replay_client(ReplayTransport([page(q, 1, hits, 3, True)]))
+    hits = [
+        hit("A-AFFY-44"),
+        hit("P-MTAB-1"),
+        hit("S-BSST1234"),
+        hit("MODEL1908290002"),
+        hit("BIOMD0000000001"),
+        hit("BMID000000000001"),
+        hit("EMPIAR-10058"),
+    ]
+    client = replay_client(ReplayTransport([page(q, 1, hits, len(hits), True)]))
     cov, rows = BS.search(client, Query(phrases=("myeloma",)))
-    assert [r.id for r in rows] == ["biomodels.db:MODEL1908290002", "biomodels.db:BIOMD0000000001", "empiar:10058"]
+    assert [r.id for r in rows] == [
+        "arrayexpress:A-AFFY-44",
+        "arrayexpress:P-MTAB-1",
+        "biostudies:S-BSST1234",
+        "biomodels.db:MODEL1908290002",
+        "biomodels.db:BIOMD0000000001",
+        "biomodels.db:BMID000000000001",
+        "empiar:10058",
+    ]
     assert cov.complete == "total"
 
 
-def test_an_accession_of_no_known_archive_is_named_in_the_error():
+@pytest.mark.parametrize("acc", [
+    "WEIRD-1",
+    "E-GEOD-\u0665",
+    "E-GEOD-\uff15",
+    "E-G\u00c9OD-5900",
+    "E-GEOD-5900\n",
+    "E-GEOD-5900x",
+    "S-BSST\u0661",
+    "S-BSST\uff11",
+    "S-BSST1234\n",
+    "S-BSST1234!",
+    "MODEL190829000\u0662",
+    "BIOMD000000000\uff11",
+    "BMID00000000000\u0661",
+    "MODEL1908290002extra",
+    "extraBMID000000000001",
+    "BMID000000000001\n",
+])
+def test_an_accession_of_no_known_archive_is_named_in_the_error(acc):
     q, _ = biostudies.compile_query(Query(phrases=("x",)))
-    client = replay_client(ReplayTransport([page(q, 1, [hit("WEIRD-1")], 1, True)]))
+    client = replay_client(ReplayTransport([page(q, 1, [hit(acc)], 1, True)]))
     with pytest.raises(QuarryError) as caught:
         BS.search(client, Query(phrases=("x",)))
-    assert caught.value.kind == "upstream_failed" and "WEIRD-1" in caught.value.detail
+    assert caught.value.kind == "upstream_failed" and repr(acc) in caught.value.detail
+
+
+def test_archive_accession_grammar_comes_from_the_refs_registry(monkeypatch):
+    base = Registry.default()
+
+    class CustomRegistry:
+        def scheme(self, prefix: str) -> Scheme:
+            if prefix == "biostudies":
+                return Scheme("biostudies", "BioStudies", r"^S-CUSTOM-[0-9]+$", None, (), None, None)
+            return base.scheme(prefix)
+
+    monkeypatch.setattr(biostudies.Registry, "default", classmethod(lambda cls: CustomRegistry()))
+    q, _ = biostudies.compile_query(Query(phrases=("x",)))
+    client = replay_client(ReplayTransport([page(q, 1, [hit("S-CUSTOM-42")], 1, True)]))
+    _, rows = BS.search(client, Query(phrases=("x",)))
+    assert [r.id for r in rows] == ["biostudies:S-CUSTOM-42"]
+    client_old = replay_client(ReplayTransport([page(q, 1, [hit("S-BSST1234")], 1, True)]))
+    with pytest.raises(QuarryError) as caught:
+        BS.search(client_old, Query(phrases=("x",)))
+    assert caught.value.kind == "upstream_failed" and "S-BSST1234" in caught.value.detail
 
 
 def test_inexact_total_pages_to_a_short_page_and_reports_no_total():
@@ -167,15 +221,14 @@ def test_show_reads_title_date_organism_and_geo_link():
     ("E-GEOD-5900", ("geo:GSE5900",)),
     ("E-GEOD-0", ()),
     ("E-GEOD-05900", ()),
-    ("E-GEOD-\u0665", ()),
-    ("E-GEOD-\uff15", ()),
-    ("E-GEOD-5900\n", ()),
 ])
 def test_search_egeod_xrefs_require_whole_string_canonical_ascii_nonzero_digits(acc, expected_xrefs):
     q, _ = biostudies.compile_query(Query(phrases=("x",)))
     client = replay_client(ReplayTransport([page(q, 1, [hit(acc)], 1, True)]))
     _, rows = BS.search(client, Query(phrases=("x",)))
     assert rows[0].xrefs == expected_xrefs
+    for rejected in ("E-GEOD-\u0665", "E-GEOD-\uff15", "E-GEOD-5900\n"):
+        assert biostudies.EGEOD.fullmatch(rejected) is None
 
 
 @pytest.mark.parametrize("acc, expected_xrefs", [

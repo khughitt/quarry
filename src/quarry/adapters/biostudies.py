@@ -16,15 +16,13 @@ from quarry.catalog import Resource
 from quarry.errors import QuarryError
 from quarry.files import File
 from quarry.http import Client, UpstreamError
-from quarry.ids import Curie
+from quarry.ids import Curie, Registry
 from quarry.query import Query
 from quarry.results import Coverage, Result, completeness, distinct
 
 CAP = 100
 FILE_LIST_WINDOW = 10_000   # a study with more files than this keeps them in lists of hundreds of MB
-BIOSTUDIES = re.compile(r"^S-[A-Z]{4}[\-\_A-Z\d]+$")          # Bioregistry's biostudies pattern
-ARRAYEXPRESS = re.compile(r"^[AEP]-\w{4}-\d+$")               # search accession classification
-BIOMODELS = re.compile(r"^((BIOMD|MODEL)\d{10})|(BMID\d{12})$")  # Bioregistry's biomodels.db pattern
+ARCHIVE_PREFIXES = ("arrayexpress", "biostudies", "biomodels.db")  # search accession classification order
 EMPIAR = re.compile(r"^EMPIAR-(\d+)$")                         # empiar's local id is the digits
 EGEOD = re.compile(r"^E-GEOD-([1-9][0-9]*)$")
 EPMC = re.compile(r"^S-EPMC(\d+)$")
@@ -63,13 +61,12 @@ def compile_query(query: Query) -> tuple[str, dict[str, str]]:
     return q, params
 
 
-def _id(accession: str) -> str:
-    if ARRAYEXPRESS.match(accession):
-        return f"arrayexpress:{accession}"
-    if BIOSTUDIES.match(accession):
-        return f"biostudies:{accession}"
-    if BIOMODELS.fullmatch(accession):
-        return f"biomodels.db:{accession}"
+def _id(accession: str, registry: Registry | None = None) -> str:
+    reg = registry or Registry.default()
+    for prefix in ARCHIVE_PREFIXES:
+        scheme = reg.scheme(prefix)
+        if scheme.pattern is not None and scheme.matches(accession):
+            return f"{scheme.prefix}:{accession}"
     if m := EMPIAR.match(accession):
         return f"empiar:{m.group(1)}"
     raise UpstreamError(f"biostudies: accession {accession!r} matches no archive quarry knows "
