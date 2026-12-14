@@ -13,6 +13,14 @@ auth = "none"
 reports_total = true
 page_cap = 100
 
+[[routes]]                             # ENA taxonomy: normalise an organism name to its scientific name
+kind = "rest"
+url = "https://www.ebi.ac.uk/ena/taxonomy/rest"
+min_interval = 0.5
+service = "ebi-ena"
+auth = "none"
+reports_total = false
+
 [[pitfalls]]
 summary = "phrase queries expand through EFO synonyms with no off switch"
 handling = "coverage says match: expanded; --exact refuses BioStudies, so an exact biology search names its resources with --in"
@@ -20,7 +28,7 @@ evidence = "the search answer lists expandedEfoTerms and expandedSynonyms"
 
 [[pitfalls]]
 summary = "search hits omit the organism"
-handling = "--organism becomes the facet.organism parameter (a taxon name) and every hit then carries it; an ncbitaxon: CURIE skips biostudies from a default set and is refused under --in; show reads the study's Organism attribute"
+handling = "--organism resolves a taxon name to its scientific name through ENA's taxonomy service (refusing unknown names with not_found and ambiguous names with ambiguous_id), passes it as facet.organism, and annotates every hit with that scientific name; an ncbitaxon: CURIE skips biostudies from a default set and is refused under --in; show reads the study's Organism attribute"
 evidence = "recorded harvest read one facet listing and one filtered pass per organism value"
 
 [[pitfalls]]
@@ -49,6 +57,6 @@ handling = "files follows each section's File List at <httpLink>/Files/<name> an
 evidence = "probe 2026-10-11: S-BIAD144 info.files 223 with no inline entries; S-BIAD2's RawFiles.json is 944,806,735 bytes for 1,309,774 files"
 
 [[pitfalls]]
-summary = "facet.organism matches one exact label, so a taxon's subtaxa are not included"
-handling = "biostudies stays in an organism search, and the report warns that it matched the label only"
-evidence = "probe 2026-10-11: facet.organism 'Mus musculus' finds 2,784 cancer studies, 'Mus' and 'mus' find 0"
+summary = "facet.organism matches one exact, case-sensitive label, excludes subtaxa, and excludes studies with no organism"
+handling = "biostudies normalises --organism to the scientific name through ENA's taxonomy first (so common and differently cased names do not silently return zero), stays in an organism search, and warns that it matched only that label and excluded subtaxa and studies with no organism"
+evidence = "probe 2026-10-11: facet.organism 'Homo sapiens' gives 3 hits for smoldering myeloma vs 96 unfaceted (studies without an organism are excluded), while 'homo sapiens' and 'human' give 0; 'Mus musculus' finds 2,784 cancer studies while 'Mus' and 'mus' find 0; probe 2026-12-14: public/facets/facet.organism/ holds dirty variants ('human': 4, 'homo sapiens': 4 vs 'Homo sapiens': 30,999)"

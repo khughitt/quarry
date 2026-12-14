@@ -114,9 +114,11 @@ bounds (`jsoc`, `soar`, `ads` and `arxiv` in heliophysics).
 
 `--organism` accepts a name or ncbitaxon CURIE in biology. GEO and ENA include
 subtaxa. ENA resolves a name first and refuses absent or ambiguous matches.
-BioStudies matches one exact facet label, warns that subtaxa are excluded,
-and skips a CURIE query from a default set. An explicit BioStudies CURIE
-filter is refused.
+BioStudies normalises an organism name to its scientific name through ENA's
+taxonomy (refusing absent or ambiguous names), matches one exact facet label,
+warns that subtaxa and studies with no organism are excluded, and skips a
+CURIE query from a default set. An explicit BioStudies CURIE filter is
+refused.
 
 ## Normalize identifiers and read terms
 

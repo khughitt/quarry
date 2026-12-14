@@ -22,7 +22,7 @@ NO_TIME: Mapping[str, str] = MappingProxyType({})   # time_relations of an adapt
 @dataclass(frozen=True)
 class Prepared:
     """A compiled search: the query it will send and how to send it."""
-    native: str | None      # None only when compiling needs a request (ENA's organism name)
+    native: str | None      # None only when compiling needs a request (ENA's or BioStudies's organism name)
     execute: Callable[[Client], tuple[Coverage, list[Result]]]
 
 

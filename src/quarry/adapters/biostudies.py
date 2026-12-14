@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from quarry.adapters.base import NO_TIME, Prepared
+from quarry.adapters.ena import resolve_scientific_name
 from quarry.catalog import Resource
 from quarry.errors import QuarryError
 from quarry.files import File
@@ -46,19 +47,39 @@ def unexpressed(query: Query) -> str | None:
     return None
 
 
-def compile_query(query: Query) -> tuple[str, dict[str, str]]:
-    """(the query string, the other search parameters)."""
-    organism = query.filters.get("organism")
+def compile_query(query: Query, organism: str | None = None) -> tuple[str, dict[str, str]]:
+    """(the query string, the other search parameters). `organism` is the scientific name
+    an organism filter resolved to (resolve_scientific_name)."""
     reason = unexpressed(query)
     if reason is not None:
         raise QuarryError("unsupported_filter", f"{reason}; give the taxon name")
-    params = {"facet.organism": organism} if organism else {}
+    if query.filters.get("organism"):
+        if organism is None:
+            raise ValueError(f"the organism name {query.filters['organism']!r} compiles only after resolve_scientific_name")
+        params = {"facet.organism": organism}
+    else:
+        params = {}
     if query.native is not None:
         return query.native, params
     q = " OR ".join(_quote(p) for p in query.phrases)
     if query.since or query.until:
         q = f"({q}) AND release_date:[{query.since or '1800-01-01'} TO {query.until or '3000-12-31'}]"
     return q, params
+
+
+def _deferred_organism(query: Query) -> str | None:
+    """The organism name execute resolves before compiling, or None when no organism is set.
+    Every static refusal compile_query would make happens here before any request."""
+    reason = unexpressed(query)
+    if reason is not None:
+        raise QuarryError("unsupported_filter", f"{reason}; give the taxon name")
+    organism = query.filters.get("organism")
+    if not organism:
+        return None
+    if query.native is None:
+        for phrase in query.phrases:
+            _quote(phrase)
+    return organism
 
 
 def _id(accession: str, registry: Registry | None = None) -> str:
@@ -181,7 +202,7 @@ class Biostudies:
 
     def __init__(self, resource: Resource):
         self.resource = resource
-        self.route = resource.routes[0]
+        self.route, self.taxonomy = resource.routes[0], resource.routes[1]
 
     def search(self, client: Client, query: Query) -> tuple[Coverage, list[Result]]:
         return self.prepare(query).execute(client)
@@ -190,11 +211,20 @@ class Biostudies:
         return unexpressed(query)
 
     def prepare(self, query: Query) -> Prepared:
-        q, params = compile_query(query)
-        organism = params.get("facet.organism")
-        native = q if not params else f"{q} facet.organism={organism}"
+        name = _deferred_organism(query)
+        compiled = None if name is not None else compile_query(query)
+        prepared_native = None if compiled is None else compiled[0]
 
         def execute(client: Client) -> tuple[Coverage, list[Result]]:
+            if name is not None:
+                organism = resolve_scientific_name(client, self.taxonomy, name)
+                q, params = compile_query(query, organism)
+                native = f"{q} facet.organism={organism}"
+            else:
+                assert compiled is not None
+                q, params = compiled
+                organism = None
+                native = q
             size = min(CAP, query.limit) if query.limit else CAP
             rows, page, exact_total = [], 1, None
             while True:
@@ -211,10 +241,12 @@ class Biostudies:
             rows = rows[:query.limit] if query.limit else rows
             complete = completeness(total=exact_total, returned=len(rows), limit=query.limit, short_page=short)
             match = "native" if query.native is not None else self.match
-            warnings = (f"biostudies matches the organism label {organism} only, not its subtaxa",) if organism else ()
+            warnings = (
+                f"biostudies matches the organism label {organism} only, not its subtaxa or studies with no organism",
+            ) if organism else ()
             return Coverage(self.resource.id, native, match, exact_total, len(rows), complete, warnings=warnings), rows
 
-        return Prepared(native, execute)
+        return Prepared(prepared_native, execute)
 
     def _study(self, client: Client, curie: Curie) -> tuple[Result, list[tuple[str, int | None, str]], list[str]]:
         """The record, its inline (path, size, type) entries, type being "file" or "directory",
@@ -276,6 +308,9 @@ class Biostudies:
 
 
 def make(resource: Resource) -> Biostudies:
+    if len(resource.routes) < 2:
+        raise QuarryError("catalog_invalid", f"the {resource.id} resource has no taxonomy route: "
+                                             "the adapter normalises an --organism name through it")
     return Biostudies(resource)
 
 

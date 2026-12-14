@@ -1,6 +1,7 @@
 """BioStudies: compilation into query and parameters, inexact totals, organism from the facet,
 show from the study document, files from nested sections with percent-encoded paths."""
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -16,18 +17,30 @@ from quarry.errors import QuarryError
 from quarry.ids import Curie, Registry, Scheme
 from quarry.query import Query
 from quarry.testing import ReplayTransport, exchange, replay_client
-from tests.recordings.biostudies import E_GEOD_5900, S_BIAD144, S_BSST1234, SMOLDERING
+from tests.recordings.biostudies import E_GEOD_5900, S_BIAD144, S_BSST1234, SMOLDERING, SMOLDERING_HUMAN
 
 FX = Path(__file__).resolve().parents[1] / "fixtures" / "biostudies"
 CAT = catalog_mod.load()
 BS = biostudies.make(CAT.resources["biostudies"])
 BASE = "https://www.ebi.ac.uk/biostudies/api/v1"
+TAXONOMY = "https://www.ebi.ac.uk/ena/taxonomy/rest"
+HUMAN = {"taxId": "9606", "scientificName": "Homo sapiens", "commonName": "human", "rank": "species"}
+MUSCULUS = {"taxId": "10090", "scientificName": "Mus musculus", "commonName": "house mouse", "rank": "species"}
+MUS = {"taxId": "10088", "scientificName": "Mus", "commonName": "mouse", "rank": "genus"}
+
+
+def any_name(encoded, body, status=200):
+    return exchange("GET", f"{TAXONOMY}/any-name/{encoded}", status=status, body=body)
 
 
 def test_compile_quotes_ors_puts_dates_in_the_query_and_the_organism_in_a_parameter():
-    q = Query(phrases=("multiple myeloma", "MGUS"), filters={"organism": "Homo sapiens"}, since=date(2024, 1, 1))
-    assert biostudies.compile_query(q) == ('("multiple myeloma" OR "MGUS") AND release_date:[2024-01-01 TO 3000-12-31]',
-                                           {"facet.organism": "Homo sapiens"})
+    q = Query(phrases=("multiple myeloma", "MGUS"), filters={"organism": "human"}, since=date(2024, 1, 1))
+    assert biostudies.compile_query(q, "Homo sapiens") == (
+        '("multiple myeloma" OR "MGUS") AND release_date:[2024-01-01 TO 3000-12-31]',
+        {"facet.organism": "Homo sapiens"},
+    )
+    with pytest.raises(ValueError, match="resolve_scientific_name"):
+        biostudies.compile_query(q)
     assert biostudies.compile_query(Query(phrases=("x",))) == ('"x"', {})
     assert biostudies.compile_query(Query(native="accession:E-GEOD-5900")) == ("accession:E-GEOD-5900", {})
 
@@ -35,11 +48,17 @@ def test_compile_quotes_ors_puts_dates_in_the_query_and_the_organism_in_a_parame
 @pytest.mark.parametrize("query, kind", [
     (Query(phrases=("x",), filters={"organism": "ncbitaxon:9606"}), "unsupported_filter"),
     (Query(phrases=('a "b"',)), "unsupported_filter"),
+    (Query(phrases=('a "b"',), filters={"organism": "human"}), "unsupported_filter"),
 ])
 def test_refusals_happen_in_prepare(query, kind):
     with pytest.raises(QuarryError) as caught:
         BS.prepare(query)
     assert caught.value.kind == kind
+
+
+def test_prepare_defers_native_only_when_an_organism_needs_resolution():
+    assert BS.prepare(Query(phrases=("x",))).native == '"x"'
+    assert BS.prepare(Query(phrases=("x",), filters={"organism": "human"})).native is None
 
 
 def hit(acc, **extra):
@@ -168,13 +187,73 @@ def test_limit_asks_for_a_small_page_and_is_limited():
     assert cov.complete == "limited" and len(rows) == 2
 
 
-def test_organism_facet_annotates_every_row_and_names_itself_in_native():
-    query = Query(phrases=("x",), filters={"organism": "Homo sapiens"})
-    q, params = biostudies.compile_query(query)
-    client = replay_client(ReplayTransport([page(q, 1, [hit("S-BSST1")], 1, True, **params)]))
-    cov, rows = BS.search(client, query)
-    assert rows[0].domain_fields == {"biology": {"organism": "Homo sapiens"}}
-    assert cov.native == '"x" facet.organism=Homo sapiens'
+@pytest.mark.parametrize("name, encoded, taxon", [
+    ("Homo sapiens", "Homo%20sapiens", HUMAN),
+    ("homo sapiens", "homo%20sapiens", HUMAN),
+    ("human", "human", HUMAN),
+    ("Influenza A virus (A/Puerto Rico/8/1934(H1N1))",
+     "Influenza%20A%20virus%20%28A%2FPuerto%20Rico%2F8%2F1934%28H1N1%29%29",
+     {"taxId": "211044", "scientificName": "Influenza A virus (A/Puerto Rico/8/1934(H1N1))", "rank": "no rank"}),
+])
+def test_organism_facet_normalises_to_scientific_name_annotates_rows_and_names_itself_in_native(name, encoded, taxon):
+    query = Query(phrases=("x",), filters={"organism": name})
+    scientific = taxon["scientificName"]
+    q, params = biostudies.compile_query(query, scientific)
+    transport = ReplayTransport([any_name(encoded, json.dumps([taxon])), page(q, 1, [hit("S-BSST1")], 1, True, **params)])
+    cov, rows = BS.search(replay_client(transport), query)
+    assert rows[0].domain_fields == {"biology": {"organism": scientific}}
+    assert cov.native == f'"x" facet.organism={scientific}'
+    assert transport.pending == []
+
+
+@pytest.mark.parametrize("status, body", [(200, "[]"), (404, "Not Found")])
+def test_unknown_organism_name_is_refused_as_not_found_before_search(status, body):
+    query = Query(phrases=("x",), filters={"organism": "Nonexistus fakeus"})
+    transport = ReplayTransport([any_name("Nonexistus%20fakeus", body, status=status)])
+    with replay_client(transport) as client, pytest.raises(QuarryError) as caught:
+        BS.search(client, query)
+    assert caught.value.kind == "not_found" and "Nonexistus fakeus" in caught.value.detail
+    assert transport.pending == []
+
+
+def test_ambiguous_organism_name_is_refused_with_candidates_before_search():
+    query = Query(phrases=("x",), filters={"organism": "mouse"})
+    transport = ReplayTransport([any_name("mouse", json.dumps([MUSCULUS, MUS]))])
+    with replay_client(transport) as client, pytest.raises(QuarryError) as caught:
+        BS.search(client, query)
+    assert caught.value.kind == "ambiguous_id"
+    assert "Mus musculus" in caught.value.detail and "ncbitaxon:10090" in caught.value.detail
+    assert "ncbitaxon:10088" in caught.value.detail
+    assert transport.pending == []
+
+
+@pytest.mark.parametrize("body", ["<html>", "{}", json.dumps([{"taxId": "9606", "scientificName": ""}])])
+def test_malformed_taxonomy_response_is_upstream_failed(body):
+    query = Query(phrases=("x",), filters={"organism": "human"})
+    transport = ReplayTransport([any_name("human", body)])
+    with replay_client(transport) as client, pytest.raises(QuarryError) as caught:
+        BS.search(client, query)
+    assert caught.value.kind == "upstream_failed"
+    assert transport.pending == []
+
+
+def test_failed_organism_lookup_becomes_failed_row_under_allow_partial():
+    query = Query(phrases=("x",), filters={"organism": "Nonexistus fakeus"})
+    transport = ReplayTransport([any_name("Nonexistus%20fakeus", "[]")])
+    with replay_client(transport) as client:
+        report = search.run(catalog=CAT, client=client, query=query, resource_ids=["biostudies"],
+                            domain="biology", allow_partial=True, from_defaults=False)
+    cov = report["coverage"][0]
+    assert cov["complete"] == "failed" and cov["native"] is None and cov["error"]["kind"] == "not_found"
+    assert any("biostudies failed" in w for w in report["warnings"])
+    assert transport.pending == []
+
+
+def test_a_biostudies_resource_without_the_taxonomy_route_is_refused():
+    resource = replace(CAT.resources["biostudies"], routes=CAT.resources["biostudies"].routes[:1])
+    with pytest.raises(QuarryError) as caught:
+        biostudies.make(resource)
+    assert caught.value.kind == "catalog_invalid" and "taxonomy" in caught.value.detail
 
 
 @pytest.mark.parametrize("body", ["<html>", '{"hits": "x"}', '{"hits": [], "totalHits": "1", "isTotalHitsExact": true}',
@@ -388,6 +467,15 @@ def test_recorded_search_carries_the_organism_and_canonical_ids():
     assert all(r.domain_fields["biology"]["organism"] == "Homo sapiens" for r in rows)
 
 
+def test_recorded_common_name_search_normalises_to_homo_sapiens():
+    _, expected_rows = BS.search(replay("search-smoldering"), SMOLDERING)
+    cov, rows = BS.search(replay("search-smoldering-human"), SMOLDERING_HUMAN)
+    assert cov.complete in ("total", "short-page") and cov.returned == len(rows) > 0
+    assert cov.native.endswith("facet.organism=Homo sapiens")
+    assert [r.id for r in rows] == [r.id for r in expected_rows]
+    assert all(r.domain_fields["biology"]["organism"] == "Homo sapiens" for r in rows)
+
+
 def test_recorded_show_e_geod_5900_links_geo():
     shown = BS.show(replay("show-e-geod-5900"), E_GEOD_5900)
     assert shown.id == "arrayexpress:E-GEOD-5900" and "geo:GSE5900" in shown.xrefs
@@ -427,14 +515,19 @@ def test_recorded_files_s_biad144_come_from_its_file_list(monkeypatch):
     assert len(json.loads(out.stdout)["resources"]) == 223
 
 
-def test_an_organism_label_search_warns_in_the_report_that_subtaxa_are_left_out():
-    query = Query(phrases=("x",), filters={"organism": "Mus musculus"})
-    q, params = biostudies.compile_query(query)
-    with replay_client(ReplayTransport([page(q, 1, [hit("S-BSST1")], 1, True, **params)])) as client:
+def test_an_organism_label_search_warns_in_the_report_that_subtaxa_and_unlabelled_studies_are_left_out():
+    query = Query(phrases=("x",), filters={"organism": "mus musculus"})
+    q, params = biostudies.compile_query(query, "Mus musculus")
+    transport = ReplayTransport([any_name("mus%20musculus", json.dumps([MUSCULUS])),
+                                 page(q, 1, [hit("S-BSST1")], 1, True, **params)])
+    with replay_client(transport) as client:
         report = search.run(catalog=CAT, client=client, query=query, resource_ids=["biostudies"],
                             domain="biology", allow_partial=False, from_defaults=False)
-    assert report["warnings"] == ["biostudies matches the organism label Mus musculus only, not its subtaxa"]
+    assert report["warnings"] == [
+        "biostudies matches the organism label Mus musculus only, not its subtaxa or studies with no organism"
+    ]
     assert "warnings" not in report["coverage"][0]
+    assert transport.pending == []
 
 
 def test_no_organism_no_warning():

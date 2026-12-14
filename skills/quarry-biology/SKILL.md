@@ -21,11 +21,12 @@ Use `--domain biology` (or set `domain = "biology"` in `quarry.toml`). This doma
 ## Organism
 
 `--organism` takes a taxon name or an `ncbitaxon:` CURIE and is applied per resource. GEO and
-ENA include subtaxa. BioStudies matches the exact facet label only (no subtaxa) and refuses a
-CURIE under `--in`. To pin a taxon, resolve it first:
-`quarry term search human --in ncbitaxon --exact`, then pass the `ncbitaxon:` CURIE it prints.
-A CURIE leaves BioStudies out of a default search (a skipped coverage entry); pass the name
-instead to keep it.
+ENA include subtaxa. BioStudies normalises a taxon name to its scientific name through ENA's
+taxonomy (refusing unknown or ambiguous names), matches that exact facet label only (excluding
+subtaxa and studies with no organism), and refuses a CURIE under `--in`. To pin a taxon,
+resolve it first: `quarry term search human --in ncbitaxon --exact`, then pass the `ncbitaxon:`
+CURIE it prints. A CURIE leaves BioStudies out of a default search (a skipped coverage entry);
+pass the name instead to keep it.
 
 ## Resource notes
 
@@ -77,17 +78,18 @@ Roles: repository. Prefixes: `biostudies`, `arrayexpress`.
 Routes:
 
 - rest `https://www.ebi.ac.uk/biostudies/api/v1`: every 0.5 s; page cap 100; reports a total
+- rest `https://www.ebi.ac.uk/ena/taxonomy/rest`: every 0.5 s; no total
 
 Pitfalls:
 
 - phrase queries expand through EFO synonyms with no off switch. Handling: coverage says match: expanded; --exact refuses BioStudies, so an exact biology search names its resources with --in.
-- search hits omit the organism. Handling: --organism becomes the facet.organism parameter (a taxon name) and every hit then carries it; an ncbitaxon: CURIE skips biostudies from a default set and is refused under --in; show reads the study's Organism attribute.
+- search hits omit the organism. Handling: --organism resolves a taxon name to its scientific name through ENA's taxonomy service (refusing unknown names with not_found and ambiguous names with ambiguous_id), passes it as facet.organism, and annotates every hit with that scientific name; an ncbitaxon: CURIE skips biostudies from a default set and is refused under --in; show reads the study's Organism attribute.
 - totalHits is an estimate on large result sets (isTotalHitsExact: false). Handling: an inexact total is reported as null and the listing pages to a short page (complete: short-page).
 - E-GEOD-n is the GEO import of GSEn, and S-EPMCn holds a paper's supplementary files. Handling: arrayexpress:E-GEOD-n carries a geo:GSEn cross-reference; biostudies:S-EPMCn carries pmc:PMCn as its publication.
 - search also returns studies of the BioModels (MODELn, BIOMDn) and EMPIAR (EMPIAR-n) collections. Handling: they keep their own archives' ids, biomodels.db:MODELn and empiar:n, as cross-reference-only CURIEs; an accession of any other shape is upstream_failed naming it.
 - a study's file list mixes files and directories, and <httpLink>/Files/<path> does not serve a directory. Handling: files lists a directory with media_type inode/directory and its ftp location only; --acquisition refuses it by name with unsupported_transport unless --file leaves it out; an entry with no type, or a type other than file or directory, is upstream_failed.
 - a study may hold its files in File List attributes rather than inline (S-BIAD144: none inline, 223 in 'File list_1.json'), and the lists of large studies run to hundreds of MB. Handling: files follows each section's File List at <httpLink>/Files/<name> and fails incomplete_listing when the entries listed differ from info.files; a study needing file lists with more than 10,000 files is refused with too_many_results, naming the lists, before any is read.
-- facet.organism matches one exact label, so a taxon's subtaxa are not included. Handling: biostudies stays in an organism search, and the report warns that it matched the label only.
+- facet.organism matches one exact, case-sensitive label, excludes subtaxa, and excludes studies with no organism. Handling: biostudies normalises --organism to the scientific name through ENA's taxonomy first (so common and differently cased names do not silently return zero), stays in an organism search, and warns that it matched only that label and excluded subtaxa and studies with no organism.
 
 ### Gene Ontology (`go`)
 

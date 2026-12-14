@@ -65,8 +65,8 @@ def _deferred_name(query: Query) -> str | None:
     return organism
 
 
-def resolve_taxon(client: Client, route: Route, name: str) -> str:
-    """The one taxon id ENA's taxonomy gives a scientific or common name, case-insensitively:
+def _resolve_taxon_record(client: Client, route: Route, name: str) -> dict:
+    """The one taxon record ENA's taxonomy gives a scientific or common name, case-insensitively:
     not_found for none (an empty list or a 404), ambiguous_id naming each candidate for several."""
     response = client.request(route, "GET", f"any-name/{quote(name, safe='')}", accept=frozenset({404}))
     if response.status_code == 404:
@@ -77,7 +77,8 @@ def resolve_taxon(client: Client, route: Route, name: str) -> str:
         raise UpstreamError("ena taxonomy: not JSON") from None
     if type(taxa) is not list or any(
             type(t) is not dict or type(t.get("taxId")) is not str or not re.fullmatch(r"[0-9]+", t["taxId"])
-            or type(t.get("scientificName")) is not str or type(t.get("rank", "")) is not str for t in taxa):
+            or type(t.get("scientificName")) is not str or not t["scientificName"]
+            or type(t.get("rank", "")) is not str for t in taxa):
         raise UpstreamError("ena taxonomy: expected a list of taxa with a numeric taxId and a scientificName")
     if not taxa:
         raise QuarryError("not_found", f"ENA's taxonomy has no taxon named {name!r}")
@@ -88,7 +89,19 @@ def resolve_taxon(client: Client, route: Route, name: str) -> str:
         named = ", ".join(f"ncbitaxon:{t['taxId']} ({t['scientificName']}, {t.get('rank') or 'no rank'})"
                           for t in distinct.values())
         raise QuarryError("ambiguous_id", f"{name!r} names {len(distinct)} taxa: {named}; pass one as --organism")
-    return next(iter(distinct.values()))["taxId"]
+    return next(iter(distinct.values()))
+
+
+def resolve_taxon(client: Client, route: Route, name: str) -> str:
+    """The one taxon id ENA's taxonomy gives a scientific or common name, case-insensitively:
+    not_found for none (an empty list or a 404), ambiguous_id naming each candidate for several."""
+    return _resolve_taxon_record(client, route, name)["taxId"]
+
+
+def resolve_scientific_name(client: Client, route: Route, name: str) -> str:
+    """The one scientific name ENA's taxonomy gives a scientific or common name, case-insensitively:
+    not_found for none (an empty list or a 404), ambiguous_id naming each candidate for several."""
+    return _resolve_taxon_record(client, route, name)["scientificName"]
 
 
 OPTIONAL_TEXT = ("secondary_study_accession", "study_alias", "study_title", "study_description",

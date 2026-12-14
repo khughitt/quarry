@@ -310,6 +310,9 @@ PROBES: dict[tuple[str, str], Probe] = {
     ("ena", "https://www.ebi.ac.uk/ena/taxonomy/rest"):
         search_one(Query(phrases=("myeloma",), filters={"organism": "Mus musculus"}, limit=1)),
     ("biostudies", "https://www.ebi.ac.uk/biostudies/api/v1"): search_one(SMOLDERING),
+    # the taxonomy service normalises an organism name before the BioStudies search runs
+    ("biostudies", "https://www.ebi.ac.uk/ena/taxonomy/rest"):
+        search_one(Query(phrases=("smoldering myeloma",), filters={"organism": "human"}, limit=1)),
     ("doi", "https://doi.org"): show(DOI_SAMPLE_CURIE),
     ("zenodo", "https://zenodo.org/api"): search_one(MYELOMA_SINCE),
     ("figshare", "https://api.figshare.com/v2"): search_one(MYELOMA_SINCE),
