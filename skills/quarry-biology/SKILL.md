@@ -16,6 +16,8 @@ Use `--domain biology` (or set `domain = "biology"` in `quarry.toml`). This doma
   `term search|show|ancestors`.
 - Literature: PubMed (`pubmed`) and Europe PMC (`europepmc`), not in the default set; name them
   with `--in pubmed`.
+- Data model: Biolink Model (`biolink-model`), catalogued for reference only (no CLI verbs or
+  owned prefix).
 - Term ids need their prefix: `go:`, `uberon:`, `ncbitaxon:`.
 
 ## Organism
@@ -143,4 +145,18 @@ Pitfalls:
 - q is Solr syntax: * and ? are wildcards, a colon makes a field query, () and ~ change parsing, several words are ANDed. Handling: term search refuses Lucene metacharacters, a leading + or -, the words AND, OR and NOT, and a non-CURIE colon (unsupported_filter); the skill says words are ANDed.
 - free-text search ranks viruses above the taxon a name means (human). Handling: --exact matches label and synonyms exactly and returns ncbitaxon:9606 alone.
 - refs' pattern for ncbitaxon matches any bare word or number. Handling: id normalize matches only data-role prefixes, so human is not read as ncbitaxon:human; write the prefix.
+
+### Biolink Model (`biolink-model`)
+
+Roles: data-model. Prefixes: none.
+
+Routes:
+
+- bulk `https://github.com/biolink/biolink-model`: every 1 s; no total
+
+Pitfalls:
+
+- licence conflicts across sources: the LinkML schema declares CC0, the repository LICENSE reads as an Apache-2.0 notice (GitHub reports NOASSERTION), and PyPI lists MIT. Handling: treat the licence as unresolved rather than picking one; verify directly with upstream before redistributing schema artifacts.
+- Bioregistry's biolink pattern (^\S+$) has no form in refs' portable pattern dialect. Handling: biolink-model owns no prefixes in quarry while refs refuses biolink; do not pass biolink: CURIEs to id or term commands.
+- data-model has no quarry verbs, and Biolink categories use OBO-cased id_prefixes (many needing re-casing, synonyms, or absent from refs). Handling: use biolink-model as a catalog reference only (no categories for term or record classification and no biolink-model Python package); quarry emits Bioregistry-canonical CURIEs directly.
 <!-- quarry:resources end -->

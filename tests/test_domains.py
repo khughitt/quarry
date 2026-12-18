@@ -36,7 +36,7 @@ def test_search_sets_and_effective_resources():
     assert CAT.search_set("biology") == ["geo", "ena", "biostudies", "zenodo", "figshare"]
     assert CAT.search_set("heliophysics") == ["vso", "cdaweb", "hek", "zenodo", "figshare"]
     assert CAT.effective_resources("biology") == ["geo", "ena", "biostudies", "go", "uberon", "ncbitaxon",
-                                                  "zenodo", "figshare", "pubmed", "europepmc", "doi"]
+                                                  "biolink-model", "zenodo", "figshare", "pubmed", "europepmc", "doi"]
     assert CAT.effective_resources("heliophysics") == HELIO_EFFECTIVE
     assert CAT.domain_filters("heliophysics") == {"during", "at", "instrument", "observatory", "measurement"}
     helio = CAT.domains["heliophysics"]
@@ -45,7 +45,8 @@ def test_search_sets_and_effective_resources():
     assert {rid: CAT.resources[rid].roles for rid in CAT.effective_resources("biology")} == {
         "biostudies": ("repository",), "ena": ("repository",), "figshare": ("repository",), "geo": ("repository",),
         "europepmc": ("literature-index",), "pubmed": ("literature-index",), "zenodo": ("repository",),
-        "doi": ("knowledgebase",), "go": ("ontology",), "uberon": ("ontology",), "ncbitaxon": ("ontology",)}
+        "doi": ("knowledgebase",), "go": ("ontology",), "uberon": ("ontology",), "ncbitaxon": ("ontology",),
+        "biolink-model": ("data-model",)}
 
 
 def test_resource_outside_shipped_lenses_coexists_with_exact_inventories(tmp_path, monkeypatch):
@@ -62,7 +63,7 @@ def test_resource_outside_shipped_lenses_coexists_with_exact_inventories(tmp_pat
     assert "extra" in cat.resources
     assert cat.effective_resources("core") == ["zenodo", "figshare", "pubmed", "europepmc", "doi"]
     assert cat.effective_resources("biology") == ["geo", "ena", "biostudies", "go", "uberon", "ncbitaxon",
-                                                  "zenodo", "figshare", "pubmed", "europepmc", "doi"]
+                                                  "biolink-model", "zenodo", "figshare", "pubmed", "europepmc", "doi"]
     assert cat.effective_resources("heliophysics") == HELIO_EFFECTIVE
     assert catalog_mod.check(cat, context.load_unchecked().registry, modules=[]) == []
 
@@ -125,7 +126,7 @@ def test_domains_list_shows_all_domains_with_their_resources():
     rows = {d["id"]: d for d in json.loads(out.stdout)["domains"]}
     assert set(rows) == {"biology", "core", "heliophysics"}
     assert rows["biology"]["resources"] == ["geo", "ena", "biostudies", "go", "uberon", "ncbitaxon",
-                                            "zenodo", "figshare", "pubmed", "europepmc", "doi"]
+                                            "biolink-model", "zenodo", "figshare", "pubmed", "europepmc", "doi"]
     assert rows["core"]["resources"] == ["zenodo", "figshare", "pubmed", "europepmc", "doi"] and rows["core"]["beliefs_contract"] is None
     assert rows["heliophysics"]["resources"] == HELIO_EFFECTIVE
     assert rows["heliophysics"]["includes"] == ["core"] and rows["heliophysics"]["beliefs_contract"] is None
@@ -134,6 +135,34 @@ def test_domains_list_shows_all_domains_with_their_resources():
 def test_check_is_clean_with_every_shipped_adapter():
     out = CliRunner().invoke(main, ["check"], catch_exceptions=False)
     assert out.exit_code == 0 and out.stdout == ""
+
+
+def test_biology_data_model_lists_biolink_model_and_has_no_verbs():
+    listed = invoke("resources", "list", "--domain", "biology", "--role", "data-model")
+    assert listed.exit_code == 0, listed.stderr
+    assert json.loads(listed.stdout) == {
+        "domain": "biology",
+        "resources": [
+            {"id": "biolink-model", "name": "Biolink Model", "roles": ["data-model"], "prefixes": []},
+        ],
+    }
+
+    shown = invoke("resources", "show", "biolink-model")
+    assert shown.exit_code == 0, shown.stderr
+    meta = json.loads(shown.stdout)
+    assert meta["roles"] == ["data-model"]
+    assert meta["prefixes"] == []
+    assert meta["local_prefixes"] == {}
+    assert meta["adapter"] is None
+    assert any("unresolved" in p["handling"] and "CC0" in p["summary"] for p in meta["pitfalls"])
+
+    search_out = invoke("search", "--domain", "biology", "--in", "biolink-model", "disease")
+    assert search_out.exit_code == 1
+    assert json.loads(search_out.stderr)["error"]["kind"] == "unsupported_role"
+
+    term_out = invoke("term", "search", "--domain", "biology", "--in", "biolink-model", "disease")
+    assert term_out.exit_code == 1
+    assert json.loads(term_out.stderr)["error"]["kind"] == "unsupported_role"
 
 
 @pytest.mark.parametrize("bare, expected", [

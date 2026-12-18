@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Protocol
 
 from quarry.catalog import Resource
+from quarry.errors import QuarryError
 from quarry.files import File
 from quarry.http import Client
 from quarry.ids import Curie
@@ -55,6 +56,8 @@ class Adapter(Protocol):
 
 
 def make(resource: Resource) -> Adapter:
+    if resource.adapter is None:
+        raise QuarryError("unsupported_role", f"{resource.id} has no adapter")
     return importlib.import_module(resource.adapter).make(resource)
 
 

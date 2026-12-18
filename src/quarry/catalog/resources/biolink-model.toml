@@ -1,0 +1,26 @@
+id = "biolink-model"
+name = "Biolink Model"
+roles = ["data-model"]
+
+[[routes]]
+kind = "bulk"
+url = "https://github.com/biolink/biolink-model"
+min_interval = 1.0
+service = "github"
+auth = "none"
+reports_total = false
+
+[[pitfalls]]
+summary = "licence conflicts across sources: the LinkML schema declares CC0, the repository LICENSE reads as an Apache-2.0 notice (GitHub reports NOASSERTION), and PyPI lists MIT"
+handling = "treat the licence as unresolved rather than picking one; verify directly with upstream before redistributing schema artifacts"
+evidence = "https://github.com/biolink/biolink-model and https://pypi.org/project/biolink-model/ (reviewed 2026-11-01, v4.4.6)"
+
+[[pitfalls]]
+summary = "Bioregistry's biolink pattern (^\\S+$) has no form in refs' portable pattern dialect"
+handling = "biolink-model owns no prefixes in quarry while refs refuses biolink; do not pass biolink: CURIEs to id or term commands"
+evidence = "refs registry/SOURCES.toml [refused] entry for biolink; https://github.com/biolink/biolink-model"
+
+[[pitfalls]]
+summary = "data-model has no quarry verbs, and Biolink categories use OBO-cased id_prefixes (many needing re-casing, synonyms, or absent from refs)"
+handling = "use biolink-model as a catalog reference only (no categories for term or record classification and no biolink-model Python package); quarry emits Bioregistry-canonical CURIEs directly"
+evidence = "Unni et al. 2022 (https://doi.org/10.1111/cts.13302) and v4.4.6 schema audit of 165 id_prefixes (2026-11-01)"

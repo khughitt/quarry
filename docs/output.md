@@ -262,7 +262,8 @@ array, including local declarations). Role/route filters narrow the rows.
 
 ## Resource show
 
-Resource show emits `id`, `name`, `adapter` (Python module string),
+Resource show emits `id`, `name`, `adapter` (Python module string, or null for
+roles without verbs),
 `roles`, `prefixes`, `routes`, `local_prefixes`, `bare_normalize`, `fairsharing`
 and `pitfalls`. Roles and routes are nonempty. Prefixes and pitfalls can be
 empty. `bare_normalize` is a boolean indicating whether `id normalize` may infer

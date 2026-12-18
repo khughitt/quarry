@@ -284,6 +284,15 @@ def goes_class_docs_head(adapter, client: Client) -> None:
         raise QuarryError("upstream_failed", f"NOAA GOES class docs HEAD returned unexpected content-type {ct!r}")
 
 
+def biolink_model_head(resource, client: Client) -> None:
+    """HEAD-only probe on the Biolink Model repository page (catalog-only data-model resource)."""
+    route = resource.routes[0]
+    resp = client.request(route, "HEAD", route.url)
+    ct = (resp.headers.get("content-type") or "").lower()
+    if "html" not in ct:
+        raise QuarryError("upstream_failed", f"Biolink Model HEAD returned unexpected content-type {ct!r}")
+
+
 def geo_platform_annot_head(adapter, client: Client) -> None:
     """Metadata-only HEAD on GPL570.annot.gz (zero payload bytes)."""
     resp = client.request(adapter.ftp, "HEAD", "GPLnnn/GPL570/annot/GPL570.annot.gz")
@@ -332,6 +341,7 @@ PROBES: dict[tuple[str, str], Probe] = {
     ("go", "https://www.ebi.ac.uk/ols4/api/ontologies/go"): terms(Curie("go", "0006915"), "apoptotic process"),
     ("uberon", "https://www.ebi.ac.uk/ols4/api/ontologies/uberon"): terms(Curie("uberon", "0000948"), "heart"),
     ("ncbitaxon", "https://www.ebi.ac.uk/ols4/api/ontologies/ncbitaxon"): terms(Curie("ncbitaxon", "9606"), "human"),
+    ("biolink-model", "https://github.com/biolink/biolink-model"): biolink_model_head,
     ("vso", "http://vso.nso.edu/cgi-bin/VSO/PROD/vsoi_wsdl.cgi"):
         dated_search_one(Query(during=VSO_WINDOW, filters={"instrument": "AIA", "observatory": "SDO"}, limit=1)),
     ("vso", "sunpy.net.vso"): local_tool("sunpy.net.vso"),
@@ -385,7 +395,7 @@ def run(catalog, client: Client, probes: dict[tuple[str, str], Probe]) -> list[t
     for resource in catalog.resources.values():
         for route in resource.routes:
             try:
-                adapter = base.make(resource)
+                adapter = resource if resource.adapter is None else base.make(resource)
                 probes[(resource.id, route.url)](adapter, client)
                 outcome = "ok"
             except QuarryError as exc:

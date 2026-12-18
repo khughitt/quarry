@@ -248,3 +248,46 @@ def test_loader_refuses_mistyped_key_scheme_and_bare_normalize(tmp_path, text, d
 def test_check_validates_key_scheme(tmp_path, route_block, kind):
     root = write(tmp_path, {"ena": _with_route(route_block)}, {"core": CORE})
     assert kind in [f.kind for f in check(root)]
+
+
+DATA_MODEL = """
+id = "model"
+name = "Example Data Model"
+roles = ["data-model"]
+
+[[routes]]
+kind = "bulk"
+url = "https://example.org/model"
+min_interval = 1.0
+service = "example"
+auth = "none"
+reports_total = false
+"""
+
+
+def test_data_model_without_adapter_loads_and_checks_clean(tmp_path):
+    from quarry.adapters import base as adapter_base
+
+    root = write(tmp_path, {"model": DATA_MODEL}, {"core": CORE})
+    cat = catalog.load(root)
+    model = cat.resources["model"]
+    assert model.adapter is None
+    assert model.roles == ("data-model",)
+    assert check(root) == []
+    with pytest.raises(catalog.QuarryError) as caught:
+        adapter_base.make(model)
+    assert caught.value.kind == "unsupported_role"
+
+
+@pytest.mark.parametrize("role", ["repository", "knowledgebase", "literature-index", "ontology", "vocabulary"])
+def test_verb_bearing_roles_require_an_adapter(tmp_path, role):
+    text = DATA_MODEL.replace('roles = ["data-model"]', f'roles = ["{role}"]')
+    root = write(tmp_path, {"model": text}, {"core": CORE})
+    assert "missing_adapter" in [f.kind for f in check(root)]
+
+
+@pytest.mark.parametrize("bad_adapter", ["", "quarry.adapters.nope"])
+def test_data_model_with_invalid_adapter_fails_check(tmp_path, bad_adapter):
+    text = DATA_MODEL.replace('roles = ["data-model"]\n', f'roles = ["data-model"]\nadapter = "{bad_adapter}"\n')
+    root = write(tmp_path, {"model": text}, {"core": CORE})
+    assert "missing_adapter" in [f.kind for f in check(root)]

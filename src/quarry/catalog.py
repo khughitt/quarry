@@ -19,6 +19,7 @@ from refs.registry import Collision
 from quarry.errors import QuarryError
 
 __all__ = [
+    "ADAPTER_ROLES",
     "ADAPTERS_ROOT",
     "AUTH",
     "CATALOG_ROOT",
@@ -46,6 +47,7 @@ __all__ = [
 ROLES = ("identifier-scheme", "vocabulary", "ontology", "data-model",
          "repository", "knowledgebase", "literature-index")
 DATA_ROLES = frozenset({"repository", "knowledgebase", "literature-index"})
+ADAPTER_ROLES = DATA_ROLES | frozenset({"vocabulary", "ontology"})
 ROUTE_KINDS = ("rest", "query-endpoint", "bulk", "local-tool")
 AUTH = ("none", "optional-key", "required-key")
 KEY_SCHEMES = ("bearer",)
@@ -101,7 +103,7 @@ class Resource:
     id: str
     name: str
     roles: tuple[str, ...]
-    adapter: str
+    adapter: str | None
     routes: tuple[Route, ...]
     prefixes: tuple[str, ...] = ()
     local_prefixes: dict[str, LocalPrefix] = field(default_factory=dict)
@@ -250,7 +252,7 @@ def _resource(t: dict, where: str) -> Resource:
             raise CatalogError(f"{where} pitfalls[{i}]", "must be a table")
     return Resource(
         id=_get(t, where, "id", str), name=_get(t, where, "name", str), roles=_strs(t, where, "roles", True),
-        adapter=_get(t, where, "adapter", str),
+        adapter=_get(t, where, "adapter", str, None),
         routes=tuple(_route(r, f"{where} routes[{i}]") for i, r in enumerate(routes)),
         prefixes=_strs(t, where, "prefixes"), local_prefixes=locals_,
         bare_normalize=_get(t, where, "bare_normalize", bool, True),
@@ -283,9 +285,11 @@ def load(root: Path = CATALOG_ROOT) -> Catalog:
 
 
 def _adapter_exists(name: str) -> bool:
+    if not name:
+        return False
     try:
         return importlib.util.find_spec(name) is not None
-    except ModuleNotFoundError:
+    except (ModuleNotFoundError, ValueError):
         return False
 
 
@@ -333,7 +337,11 @@ def check(catalog: Catalog, registry: PrefixLookup, modules: list[str] | None = 
                 ):
                     add("invalid_key_scheme", where,
                         "key_scheme 'bearer' requires auth != 'none', key_env, key_header 'Authorization' and no key_param")
-        if not _adapter_exists(r.adapter):
+        if r.adapter is None:
+            needed = sorted(set(r.roles) & ADAPTER_ROLES)
+            if needed:
+                add("missing_adapter", where, f"roles {', '.join(needed)} require an adapter")
+        elif not _adapter_exists(r.adapter):
             add("missing_adapter", where, f"no module {r.adapter!r}")
         for p in r.prefixes:
             if registry.canonical(p) != p:
@@ -365,7 +373,7 @@ def check(catalog: Catalog, registry: PrefixLookup, modules: list[str] | None = 
         elif c.prefix.lower() not in owned_twice:  # an exact repeat was reported with the owners above
             add("prefix_owned_twice", f"resources/{declaring[-1].id}.toml" if declaring else "catalog", c.detail)
 
-    referenced = {r.adapter for r in catalog.resources.values()}
+    referenced = {r.adapter for r in catalog.resources.values() if r.adapter is not None}
     for name in adapter_modules() if modules is None else modules:
         if name not in referenced:
             add("orphan_adapter", name, "no resource names this adapter")

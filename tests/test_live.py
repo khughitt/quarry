@@ -17,8 +17,8 @@ class Route:
 
 
 class Resource:
-    def __init__(self, id, url):
-        self.id, self.routes = id, [Route(url)]
+    def __init__(self, id, url, adapter="fake"):
+        self.id, self.routes, self.adapter = id, [Route(url)], adapter
 
 
 class Catalog:
@@ -73,6 +73,18 @@ def test_run_reports_a_failing_make_and_continues(monkeypatch):
     monkeypatch.setattr(live.base, "make", make)
     probes = {("a", "https://a"): ok, ("b", "https://b"): ok}
     assert live.run(Catalog, None, probes) == [("a", "https://a", "AttributeError: no adapter"), ("b", "https://b", "ok")]
+
+
+def test_run_passes_resource_directly_when_adapter_is_none(monkeypatch):
+    seen = []
+
+    class NoAdapterCatalog:
+        resources = {"m": Resource("m", "https://m", adapter=None)}
+
+    monkeypatch.setattr(live.base, "make", lambda resource: pytest.fail("base.make must not run without an adapter"))
+    probes = {("m", "https://m"): lambda target, client: seen.append(target)}
+    assert live.run(NoAdapterCatalog, None, probes) == [("m", "https://m", "ok")]
+    assert seen == [NoAdapterCatalog.resources["m"]]
 
 
 class Terms:
@@ -500,6 +512,25 @@ def test_spase_and_goes_class_probes_offline():
     ])
     with pytest.raises(QuarryError) as caught:
         live.PROBES[("goes-class", goes_url)](goes_adapter, replay_client(goes_bad))
+    assert caught.value.kind == "upstream_failed"
+
+
+def test_biolink_model_probe_is_head_only_offline():
+    from quarry.testing import ReplayTransport, exchange, replay_client
+
+    resource = catalog_mod.load().resources["biolink-model"]
+    url = "https://github.com/biolink/biolink-model"
+    ok_t = ReplayTransport([
+        exchange("HEAD", url, status=200, body="", content_type="text/html; charset=utf-8"),
+    ])
+    live.PROBES[("biolink-model", url)](resource, replay_client(ok_t))
+    assert ok_t.pending == []
+
+    bad_t = ReplayTransport([
+        exchange("HEAD", url, status=200, body="", content_type="application/json"),
+    ])
+    with pytest.raises(QuarryError) as caught:
+        live.PROBES[("biolink-model", url)](resource, replay_client(bad_t))
     assert caught.value.kind == "upstream_failed"
 
 
