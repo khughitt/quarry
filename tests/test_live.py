@@ -581,7 +581,7 @@ def test_geo_platform_and_series_ftp_probes_are_head_only_with_content_length_of
         live.PROBES[("geo", ftp_url)](adapter, replay_client(ok_t))
         assert ok_t.pending == []
 
-        for headers in ({"content-length": ""}, {}):
+        for headers in ({"content-length": ""}, {"content-length": "abc"}, {}):
             bad_t = ReplayTransport([
                 exchange("HEAD", head_url, status=200, body="", content_type="application/x-gzip",
                          headers=headers),

@@ -32,7 +32,7 @@ PRJ = re.compile(r"^PRJ[DEN][A-Z]\d+$")
 SRA = re.compile(r"^[SED]R[APRSXZ]\d+$")
 FTP = "ftp://ftp.ncbi.nlm.nih.gov/"
 SUPPL = re.compile(r"^!Series_supplementary_file = (\S+)$", re.M)
-PLATFORM_LINE = re.compile(r"^!Series_platform_id(?:[ \t=].*|$)", re.M)
+PLATFORM_LINE = re.compile(r"^!Series_platform_id(?![A-Za-z0-9_]).*$", re.M)
 PLATFORM_ID = re.compile(r"^!Series_platform_id = (GPL[1-9][0-9]*)$")
 RELATION = re.compile(r"^!Series_relation = (?:SuperSeries of|SubSeries of): (GSE[1-9][0-9]*)$", re.M)
 TAXID = re.compile(r"^!Series_sample_taxid = ([0-9;]+)$", re.M)
@@ -581,21 +581,28 @@ class Geo:
         subdir = _geo_subdir("GSE", digits)
         files = self._series_matrix_files(client, curie, subdir, platforms)
         raw_name = f"{curie.local}_RAW.tar"
+        raw_url = f"{FTP}geo/series/{subdir}/{curie.local}/suppl/{raw_name}"
         raw_size: int | None = None
         raw_inv: ArchiveInventory | Literal["unknown"] | None = None
-        if inventory and any(name == raw_name for name, _ in suppl_rows):
+        if inventory and any(row_urls[1] == raw_url for _, row_urls in suppl_rows):
             raw_size, raw_inv = self._raw_inventory(client, curie, subdir, raw_name)
 
         for name, row_urls in suppl_rows:
             size: int | None = None
             row_inv: ArchiveInventory | Literal["unknown"] | None = None
             if inventory:
-                if name == raw_name:
+                if row_urls[1] == raw_url:
                     size = raw_size
                     row_inv = raw_inv
                 elif _is_archive(name):
                     row_inv = "unknown"
             files.append(File(name=name, urls=row_urls, size=size, inventory=row_inv))
+
+        seen_names: set[str] = set()
+        for f in files:
+            if f.name in seen_names:
+                raise UpstreamError(f"geo brief {curie.local}: duplicate file name {f.name!r}")
+            seen_names.add(f.name)
         return self._series_result(summary, text), files
 
 

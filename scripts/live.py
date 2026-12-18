@@ -287,15 +287,17 @@ def goes_class_docs_head(adapter, client: Client) -> None:
 def geo_platform_annot_head(adapter, client: Client) -> None:
     """Metadata-only HEAD on GPL570.annot.gz (zero payload bytes)."""
     resp = client.request(adapter.ftp, "HEAD", "GPLnnn/GPL570/annot/GPL570.annot.gz")
-    if resp.status_code != 200 or not (resp.headers.get("content-length") or "").strip():
-        raise QuarryError("upstream_failed", "GEO platform FTP HEAD on GPL570.annot.gz returned no Content-Length")
+    cl = (resp.headers.get("content-length") or "").strip()
+    if resp.status_code != 200 or not cl or not cl.isascii() or not cl.isdigit():
+        raise QuarryError("upstream_failed", "GEO platform FTP HEAD on GPL570.annot.gz returned no valid Content-Length")
 
 
 def geo_series_matrix_head(adapter, client: Client) -> None:
     """Metadata-only HEAD on GSE24080_series_matrix.txt.gz (zero payload bytes)."""
     resp = client.request(adapter.series_ftp, "HEAD", "GSE24nnn/GSE24080/matrix/GSE24080_series_matrix.txt.gz")
-    if resp.status_code != 200 or not (resp.headers.get("content-length") or "").strip():
-        raise QuarryError("upstream_failed", "GEO series FTP HEAD on GSE24080_series_matrix.txt.gz returned no Content-Length")
+    cl = (resp.headers.get("content-length") or "").strip()
+    if resp.status_code != 200 or not cl or not cl.isascii() or not cl.isdigit():
+        raise QuarryError("upstream_failed", "GEO series FTP HEAD on GSE24080_series_matrix.txt.gz returned no valid Content-Length")
 
 
 def terms(curie: Curie, words: str) -> Probe:

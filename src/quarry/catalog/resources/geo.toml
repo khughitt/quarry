@@ -87,7 +87,7 @@ evidence = "probe 2026-11-26: GPL24676 SOFT brief/quick streamed 41.2 MB (1.21M 
 
 [[pitfalls]]
 summary = "platform annot/GPL<n>.annot.gz returns HTTP 404 on most platforms while older non-GDS platforms still publish curated .annot.gz tables"
-handling = "files verifies {subdir}/GPL<n>/annot/GPL<n>.annot.gz via HEAD on ncbi-geo-ftp (accepting 404) and records Content-Length as size without downloading payload bytes; show makes no FTP HEAD call"
+handling = "files verifies {subdir}/GPL<n>/annot/GPL<n>.annot.gz via HEAD on ncbi-geo-ftp (accepting 404) with verified='head' and records Content-Length as size without downloading payload bytes; show makes no FTP HEAD call"
 evidence = "probe 2026-11-26 across 323 public platforms: 54 answered HTTP 200 and 269 answered HTTP 404, including 16 platforms with empty esummary gds (such as GPL1899, GPL4091 and GPL4540 from 2007-2008) that publish 21-column NCBI .annot.gz tables"
 
 [[pitfalls]]

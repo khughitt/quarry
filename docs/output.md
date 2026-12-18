@@ -154,7 +154,7 @@ GEO series include its matrix file(s).
 | `media_type` | Optional media-type string. A listed directory can use inode/directory. |
 | `license` | Optional provider licence text string. Omitted when unknown. |
 | `verified` | Optional verification method string (`"head"` when a HEAD request returned HTTP 200 in this call). Omitted for URLs only listed from metadata. Set by GEO on series matrices and platform `GPL<n>.annot.gz` files. |
-| `inventory` | Optional archive inventory, present only on archive rows (`.tar`, `.tar.gz`, `.tgz`, `.zip`, case-insensitive) when `--inventory` is requested. Either `{"source": "filelist.txt", "members": [{"name", "size", "type"}]}` or `"unknown"` when no inventory exists or `suppl/filelist.txt` returned HTTP 404. |
+| `inventory` | Optional archive inventory, present only on archive rows (`.tar`, `.tar.gz`, `.tgz`, `.zip`, case-insensitive) when `--inventory` is requested. Either `{"source": "filelist.txt", "members": [...]}` (a nonempty array of `{"name": string, "size": integer byte count, "type": string}` objects) or `"unknown"` when no inventory exists or `suppl/filelist.txt` returned HTTP 404. |
 
 Known optional fields are emitted even when their values are empty strings
 or zero. Listing URLs alone does not establish retrieval permission or uptime.

@@ -1185,6 +1185,7 @@ def test_series_multiplatform_and_low_number_matrix_names():
     ["!Series_platform_id = GPL0570"],
     ["!Series_platform_id = GSE24080"],
     ["!Series_platform_id bad"],
+    ["!Series_platform_id = GPL570", "!Series_platform_id: GPL96"],
     ["!Series_platform_id = GPL570", "!Series_platform_id = GPL570"],
 ])
 def test_series_missing_malformed_or_duplicate_platform_id_is_upstream_error(platform_lines):
@@ -1261,6 +1262,25 @@ def test_series_inventory_without_raw_tar_skips_filelist_request_and_marks_other
     assert by_name["GSE24080_SUBSETS.tar.gz"]["inventory"] == "unknown"
     assert "inventory" not in by_name["GSE24080_clean.xls.gz"]
     assert "inventory" not in by_name["GSE24080_series_matrix.txt.gz"]
+
+    # A file named GSE24080_RAW.tar outside the series's own suppl/ path must not trigger or receive suppl/filelist.txt
+    other_path_text = (
+        "!Series_geo_accession = GSE24080\n"
+        "!Series_platform_id = GPL570\n"
+        "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE99nnn/GSE99999/suppl/GSE24080_RAW.tar\n"
+    )
+    t_other = fetch_files(text=other_path_text)
+    _, files_other = GEO.files(replay_client(t_other), Curie("geo", "GSE24080"), inventory=True)
+    assert t_other.pending == []
+    assert files_other[1].inventory == "unknown" and files_other[1].size is None
+
+
+def test_series_duplicate_file_name_is_upstream_error():
+    dup_text = BRIEF + "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_series_matrix.txt.gz\n"
+    t = fetch_files(text=dup_text)
+    with pytest.raises(QuarryError) as caught:
+        GEO.files(replay_client(t), Curie("geo", "GSE24080"))
+    assert caught.value.kind == "upstream_failed" and "duplicate file name" in caught.value.detail and t.pending == []
 
 
 def test_series_inventory_404_filelist_marks_raw_tar_unknown():
