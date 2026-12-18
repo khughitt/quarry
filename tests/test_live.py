@@ -560,28 +560,34 @@ def test_ads_and_arxiv_probes_offline():
     assert arxiv_t.pending == []
 
 
-def test_geo_platform_ftp_probe_is_head_only_with_content_length_offline():
+def test_geo_platform_and_series_ftp_probes_are_head_only_with_content_length_offline():
     from quarry.adapters import geo
     from quarry.testing import ReplayTransport, exchange, replay_client
 
     adapter = geo.make(catalog_mod.load().resources["geo"])
-    ftp_url = "https://ftp.ncbi.nlm.nih.gov/geo/platforms"
-    head_url = f"{ftp_url}/GPLnnn/GPL570/annot/GPL570.annot.gz"
-
-    ok_t = ReplayTransport([
-        exchange("HEAD", head_url, status=200, body="", content_type="application/x-gzip",
-                 headers={"content-length": "21254875"}),
-    ])
-    live.PROBES[("geo", ftp_url)](adapter, replay_client(ok_t))
-    assert ok_t.pending == []
-
-    for headers in ({"content-length": ""}, {}):
-        bad_t = ReplayTransport([
+    cases = (
+        ("https://ftp.ncbi.nlm.nih.gov/geo/platforms",
+         "https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPLnnn/GPL570/annot/GPL570.annot.gz",
+         "21254875"),
+        ("https://ftp.ncbi.nlm.nih.gov/geo/series",
+         "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/matrix/GSE24080_series_matrix.txt.gz",
+         "63487312"),
+    )
+    for ftp_url, head_url, size in cases:
+        ok_t = ReplayTransport([
             exchange("HEAD", head_url, status=200, body="", content_type="application/x-gzip",
-                     headers=headers),
+                     headers={"content-length": size}),
         ])
-        with pytest.raises(QuarryError) as caught:
-            live.PROBES[("geo", ftp_url)](adapter, replay_client(bad_t))
-        assert caught.value.kind == "upstream_failed", f"expected upstream_failed for headers={headers!r}"
-        assert bad_t.pending == [], f"expected HEAD exchange consumed for headers={headers!r}"
+        live.PROBES[("geo", ftp_url)](adapter, replay_client(ok_t))
+        assert ok_t.pending == []
+
+        for headers in ({"content-length": ""}, {}):
+            bad_t = ReplayTransport([
+                exchange("HEAD", head_url, status=200, body="", content_type="application/x-gzip",
+                         headers=headers),
+            ])
+            with pytest.raises(QuarryError) as caught:
+                live.PROBES[("geo", ftp_url)](adapter, replay_client(bad_t))
+            assert caught.value.kind == "upstream_failed", f"expected upstream_failed for {ftp_url} headers={headers!r}"
+            assert bad_t.pending == [], f"expected HEAD exchange consumed for {ftp_url} headers={headers!r}"
 

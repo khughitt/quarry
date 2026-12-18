@@ -40,12 +40,14 @@ Routes:
 - rest `https://eutils.ncbi.nlm.nih.gov/entrez/eutils`: every 0.34 s (0.1 s with a key); key NCBI_API_KEY (optional-key); page cap 10000; reports a total
 - rest `https://www.ncbi.nlm.nih.gov/geo/query`: every 0.34 s; no total
 - bulk `https://ftp.ncbi.nlm.nih.gov/geo/platforms`: every 0.34 s; no total
+- bulk `https://ftp.ncbi.nlm.nih.gov/geo/series`: every 0.34 s; no total
 
 Pitfalls:
 
 - esearch serves at most 10,000 ids per query without the history server. Handling: a count above the window is refused with too_many_results before any summary request; -n inside the window is served.
 - a SuperSeries repeats its SubSeries' samples, so a naive harvest counts them twice. Handling: show reads the brief SOFT text and lists SuperSeries/SubSeries relations as geo: cross-references; GEO's sentence stays in the summary.
-- suppl/filelist.txt is missing for many series and no checksum is published. Handling: files reads !Series_supplementary_file lines from the brief text (NONE means no files) and serves the HTTPS mirror of each FTP path; checksums stay unset.
+- suppl/filelist.txt covers only GSE<n>_RAW.tar, is absent on series without one, and carries un-zoned US Eastern timestamps and no checksums. Handling: files reads !Series_supplementary_file lines from the brief text (NONE means no supplementary files), serves the HTTPS mirror of each FTP path without checksums, and reads suppl/filelist.txt only under --inventory when GSE<n>_RAW.tar is listed (attaching nested members without timestamps, setting other archives or a 404 filelist to inventory 'unknown', and failing upstream_failed on malformed bodies).
+- GEO HTTPS directory listings can return 403 while named matrix files stay available, and brief SOFT omits series matrices. Handling: files parses !Series_platform_id from brief SOFT (failing upstream_failed if absent, malformed or duplicated), constructs GSE<n>_series_matrix.txt.gz (one platform) or GSE<n>-GPL<m>_series_matrix.txt.gz (each platform), and HEAD-verifies each on ncbi-geo-ftp with verified='head' (failing upstream_failed on 404 or non-200).
 - a series names several papers. Handling: the first PubMed id is the publication, the rest are xrefs, and the search report warns.
 - Entrez drops a term it has no records for (or a field tag it does not know) and answers for the rest, never widening the query. Handling: esearch reads errorlist and warninglist; each term Entrez found nothing for or ignored becomes a warning in the search report, in NCBI's spelling.
 - a supplementary file line may name a URL outside ftp.ncbi.nlm.nih.gov or one quarry cannot read. Handling: files fails the whole call with upstream_failed naming the URL (or saying a line could not be read) rather than listing the rest; no file is silently dropped.

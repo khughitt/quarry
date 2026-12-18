@@ -1,0 +1,135 @@
+[
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [
+    [
+     "db",
+     "gds"
+    ],
+    [
+     "retmax",
+     "20"
+    ],
+    [
+     "retmode",
+     "json"
+    ],
+    [
+     "retstart",
+     "0"
+    ],
+    [
+     "term",
+     "GSE312639[ACCN] AND gse[ETYP]"
+    ]
+   ],
+   "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+  },
+  "response": {
+   "body": "{\"header\":{\"type\":\"esearch\",\"version\":\"0.3\"},\"esearchresult\":{\"count\":\"1\",\"retmax\":\"1\",\"retstart\":\"0\",\"idlist\":[\"200312639\"],\"translationset\":[],\"translationstack\":[{\"term\":\"GSE312639[ACCN]\",\"field\":\"ACCN\",\"count\":\"11\",\"explode\":\"N\"},{\"term\":\"gse[ETYP]\",\"field\":\"ETYP\",\"count\":\"303764\",\"explode\":\"N\"},\"AND\"],\"querytranslation\":\"GSE312639[ACCN] AND gse[ETYP]\"}}\n",
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": "db=gds&retmode=json&id=200312639",
+   "method": "POST",
+   "query": [],
+   "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
+  },
+  "response": {
+   "body": "{\"header\":{\"type\":\"esummary\",\"version\":\"0.3\"},\"result\":{\"uids\":[\"200312639\"],\"200312639\":{\"uid\":\"200312639\",\"accession\":\"GSE312639\",\"gds\":\"\",\"title\":\"Loss of CTSS inhibited trained immunity by inhibiting oxidative phosphorylation\",\"summary\":\"Trained immunity contributes to chronic inflammatory diseases, but its role in chronic kidney disease (CKD) is unclear. In this study, we show that \u03b2-glucan-induced trained immunity exacerbates kidney fibrosis in murine CKD models by enhancing bone marrow myelopoiesis. Using integrated single-cell RNA sequencing and chromatin accessibility analysis, we identified cathepsin S (CTSS) as a key regulator of trained immunity. Mechanistically, CTSS promotes NRF2-mediated transcription of the cytochrome c oxidase subunit COX6C by degrading KEAP1 via its lysosomal activity, thereby boosting oxidative phosphorylation (OXPHOS) in myeloid cells. Inhibition of CTSS, either genetically or pharmacologically, reduced OXPHOS, diminished IL-1\u03b2 production, and suppressed inflammatory gene accessibility.\",\"gpl\":\"19057;24247\",\"gse\":\"312639\",\"taxon\":\"Mus musculus\",\"entrytype\":\"GSE\",\"gdstype\":\"Genome binding/occupancy profiling by high throughput sequencing; Expression profiling by high throughput sequencing\",\"ptechtype\":\"\",\"valtype\":\"\",\"ssinfo\":\"\",\"subsetinfo\":\"\",\"pdat\":\"2026/12/05\",\"suppfile\":\"BW, ZIP\",\"samples\":[{\"accession\":\"GSM9350704\",\"title\":\"Ctss-/- BMDM-3\"},{\"accession\":\"GSM9350699\",\"title\":\"WT BMDM-1\"},{\"accession\":\"GSM9350702\",\"title\":\"Ctss-/- BMDM-1\"},{\"accession\":\"GSM9350700\",\"title\":\"WT BMDM-2\"},{\"accession\":\"GSM9350703\",\"title\":\"Ctss-/- BMDM-2\"},{\"accession\":\"GSM9350697\",\"title\":\"WT LSK cells\"},{\"accession\":\"GSM9350698\",\"title\":\"Ctss-/- LSK cells\"},{\"accession\":\"GSM9350701\",\"title\":\"WT BMDM-3\"}],\"relations\":[],\"extrelations\":[],\"n_samples\":8,\"seriestitle\":\"\",\"platformtitle\":\"\",\"platformtaxa\":\"\",\"samplestaxa\":\"\",\"pubmedids\":[],\"projects\":[],\"ftplink\":\"ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE312nnn/GSE312639/\",\"geo2r\":\"no\",\"bioproject\":\"PRJNA1375647\"}}}\n",
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [
+    [
+     "acc",
+     "GSE312639"
+    ],
+    [
+     "form",
+     "text"
+    ],
+    [
+     "targ",
+     "self"
+    ],
+    [
+     "view",
+     "brief"
+    ]
+   ],
+   "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi"
+  },
+  "response": {
+   "body": "^SERIES = GSE312639\r\n!Series_title = Loss of CTSS inhibited trained immunity by inhibiting oxidative phosphorylation\r\n!Series_geo_accession = GSE312639\r\n!Series_status = Public on Dec 05 2026\r\n!Series_submission_date = Dec 05 2025\r\n!Series_last_update_date = Dec 05 2026\r\n!Series_summary = Trained immunity contributes to chronic inflammatory diseases, but its role in chronic kidney disease (CKD) is unclear. In this study, we show that \u03b2-glucan-induced trained immunity exacerbates kidney fibrosis in murine CKD models by enhancing bone marrow myelopoiesis. Using integrated single-cell RNA sequencing and chromatin accessibility analysis, we identified cathepsin S (CTSS) as a key regulator of trained immunity. Mechanistically, CTSS promotes NRF2-mediated transcription of the cytochrome c oxidase subunit COX6C by degrading KEAP1 via its lysosomal activity, thereby boosting oxidative phosphorylation (OXPHOS) in myeloid cells. Inhibition of CTSS, either genetically or pharmacologically, reduced OXPHOS, diminished IL-1\u03b2 production, and suppressed inflammatory gene accessibility.\r\n!Series_overall_design = To investigate the role of cathepsin S (CTSS) in mediating trained immunity in bone marrow-derived hematopoietic stem and progenitor cells, single-cell RNA sequencing (scRNA-seq) was performed on Lin-Sca1+cKit+ (LSK) cells isolated from the bone marrow of wild-type (WT) and Ctss-/- mice treated with \u03b2-glucan. This dataset comprises transcriptomic profiles from LSK cells across both genotypes, enabling the identification of CTSS-dependent transcriptional changes in hematopoietic subpopulations.\r\n!Series_type = Genome binding/occupancy profiling by high throughput sequencing\r\n!Series_type = Expression profiling by high throughput sequencing\r\n!Series_contributor = Ruilin,,Zheng\r\n!Series_contributor = Xinrong,,Hu\r\n!Series_contributor = Xu,,Hu\r\n!Series_contributor = Yi,,Zhou\r\n!Series_sample_id = GSM9350697\r\n!Series_sample_id = GSM9350698\r\n!Series_sample_id = GSM9350699\r\n!Series_sample_id = GSM9350700\r\n!Series_sample_id = GSM9350701\r\n!Series_sample_id = GSM9350702\r\n!Series_sample_id = GSM9350703\r\n!Series_sample_id = GSM9350704\r\n!Series_contact_name = Ruilin,,Zheng\r\n!Series_contact_email = zhengrlin@mail2.sysu.edu.cn\r\n!Series_contact_phone = 13249772128\r\n!Series_contact_department = Department of Nephrology\r\n!Series_contact_institute = The First Affiliated Hospital, Sun Yat-sen University\r\n!Series_contact_address = No.58 Zhongshan Er Road\r\n!Series_contact_city = Guangzhou\r\n!Series_contact_state = Guangdong\r\n!Series_contact_zip/postal_code = 510080\r\n!Series_contact_country = China\r\n!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE312nnn/GSE312639/suppl/GSE312639_RAW.tar\r\n!Series_platform_id = GPL19057\r\n!Series_platform_id = GPL24247\r\n!Series_platform_organism = Mus musculus\r\n!Series_platform_taxid = 10090\r\n!Series_sample_organism = Mus musculus\r\n!Series_sample_taxid = 10090\r\n!Series_relation = BioProject: https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1375647\r\n",
+   "headers": {
+    "content-type": "geo/text"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": null,
+   "method": "HEAD",
+   "query": [],
+   "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE312nnn/GSE312639/matrix/GSE312639-GPL19057_series_matrix.txt.gz"
+  },
+  "response": {
+   "body": "",
+   "headers": {
+    "content-length": "3081",
+    "content-type": "application/x-gzip",
+    "last-modified": "Sun, 06 Dec 2026 05:20:24 GMT"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": null,
+   "method": "HEAD",
+   "query": [],
+   "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE312nnn/GSE312639/matrix/GSE312639-GPL24247_series_matrix.txt.gz"
+  },
+  "response": {
+   "body": "",
+   "headers": {
+    "content-length": "3316",
+    "content-type": "application/x-gzip",
+    "last-modified": "Sun, 06 Dec 2026 05:20:24 GMT"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [],
+   "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE312nnn/GSE312639/suppl/filelist.txt"
+  },
+  "response": {
+   "body": "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE312639_RAW.tar\t12/05/2026 00:41:55\t2592102400\tTAR\nFile\tGSM9350697_WT-LSK.TenX.matrix.zip\t12/04/2025 04:55:37\t691442306\tZIP\nFile\tGSM9350698_Ctss-KO-LSK.TenX.matrix.zip\t12/04/2025 04:46:25\t683021592\tZIP\nFile\tGSM9350699_WT-BMDM1.bw\t12/04/2025 04:52:57\t206696204\tBW\nFile\tGSM9350700_WT-BMDM2.bw\t12/03/2025 14:16:51\t235871936\tBW\nFile\tGSM9350701_WT-BMDM3.bw\t12/03/2025 14:22:58\t181679010\tBW\nFile\tGSM9350702_CTSSKO-BMDM1.bw\t12/03/2025 13:52:20\t191188039\tBW\nFile\tGSM9350703_CTSSKO-BMDM2.bw\t12/03/2025 13:58:31\t176034536\tBW\nFile\tGSM9350704_CTSSKO-BMDM3.bw\t12/03/2025 14:06:19\t226152782\tBW\n",
+   "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "last-modified": "Sat, 05 Dec 2026 05:41:55 GMT"
+   },
+   "status": 200
+  }
+ }
+]

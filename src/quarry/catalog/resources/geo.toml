@@ -32,6 +32,14 @@ service = "ncbi-geo-ftp"
 auth = "none"
 reports_total = false
 
+[[routes]]                             # series FTP mirror: HEAD-verified series matrices and opt-in suppl/filelist.txt
+kind = "bulk"
+url = "https://ftp.ncbi.nlm.nih.gov/geo/series"
+min_interval = 0.34
+service = "ncbi-geo-ftp"
+auth = "none"
+reports_total = false
+
 [[pitfalls]]
 summary = "esearch serves at most 10,000 ids per query without the history server"
 handling = "a count above the window is refused with too_many_results before any summary request; -n inside the window is served"
@@ -43,9 +51,14 @@ handling = "show reads the brief SOFT text and lists SuperSeries/SubSeries relat
 evidence = "harvest observation: resolving membership from brief text brought a 1.5-6 h harvest to about 10 min"
 
 [[pitfalls]]
-summary = "suppl/filelist.txt is missing for many series and no checksum is published"
-handling = "files reads !Series_supplementary_file lines from the brief text (NONE means no files) and serves the HTTPS mirror of each FTP path; checksums stay unset"
-evidence = "probe 2026-10-10: GSE24080 has filelist.txt, GSE193531 answers 404; the brief text lists both series' files"
+summary = "suppl/filelist.txt covers only GSE<n>_RAW.tar, is absent on series without one, and carries un-zoned US Eastern timestamps and no checksums"
+handling = "files reads !Series_supplementary_file lines from the brief text (NONE means no supplementary files), serves the HTTPS mirror of each FTP path without checksums, and reads suppl/filelist.txt only under --inventory when GSE<n>_RAW.tar is listed (attaching nested members without timestamps, setting other archives or a 404 filelist to inventory 'unknown', and failing upstream_failed on malformed bodies)"
+evidence = "probe 2026-12-13 across 23 series: 18/18 with _RAW.tar had suppl/filelist.txt (4/18 held only GPL platform manifests) and 0/5 without _RAW.tar did; per-batch tars (GSE2109) and *_SUBSETS.tar.gz (GSE42861) are never inventoried"
+
+[[pitfalls]]
+summary = "GEO HTTPS directory listings can return 403 while named matrix files stay available, and brief SOFT omits series matrices"
+handling = "files parses !Series_platform_id from brief SOFT (failing upstream_failed if absent, malformed or duplicated), constructs GSE<n>_series_matrix.txt.gz (one platform) or GSE<n>-GPL<m>_series_matrix.txt.gz (each platform), and HEAD-verifies each on ncbi-geo-ftp with verified='head' (failing upstream_failed on 404 or non-200)"
+evidence = "probe 2026-12-13 across 49 series (1 to 14 platforms, SuperSeries, SubSeries, HTS, methylation, up to 15,043 samples): 49/49 constructed names matched matrix/ exactly while wrong forms answered 404 (2/2); directory listings returned 403 across GEO on 2026-11-23"
 
 [[pitfalls]]
 summary = "a series names several papers"

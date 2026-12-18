@@ -1,0 +1,118 @@
+[
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [
+    [
+     "db",
+     "gds"
+    ],
+    [
+     "retmax",
+     "20"
+    ],
+    [
+     "retmode",
+     "json"
+    ],
+    [
+     "retstart",
+     "0"
+    ],
+    [
+     "term",
+     "GSE72625[ACCN] AND gse[ETYP]"
+    ]
+   ],
+   "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+  },
+  "response": {
+   "body": "{\"header\":{\"type\":\"esearch\",\"version\":\"0.3\"},\"esearchresult\":{\"count\":\"1\",\"retmax\":\"1\",\"retstart\":\"0\",\"idlist\":[\"200072625\"],\"translationset\":[],\"translationstack\":[{\"term\":\"GSE72625[ACCN]\",\"field\":\"ACCN\",\"count\":\"49\",\"explode\":\"N\"},{\"term\":\"gse[ETYP]\",\"field\":\"ETYP\",\"count\":\"303764\",\"explode\":\"N\"},\"AND\"],\"querytranslation\":\"GSE72625[ACCN] AND gse[ETYP]\"}}\n",
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": "db=gds&retmode=json&id=200072625",
+   "method": "POST",
+   "query": [],
+   "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
+  },
+  "response": {
+   "body": "{\"header\":{\"type\":\"esummary\",\"version\":\"0.3\"},\"result\":{\"uids\":[\"200072625\"],\"200072625\":{\"uid\":\"200072625\",\"accession\":\"GSE72625\",\"gds\":\"\",\"title\":\"Gastrointestinal symptoms and pathology in patients with Common variable immunodeficiency\",\"summary\":\"Based on the findings of increased IEL in duodenal biopsies in CVID, an overlap with celiac disease has been suggested. In the present study, increased IEL, in particular in the pars descendens of the duodenum, was one of the most frequent histopathological finding. We therefore examined the gene expression profile in pars descendens of duodenum in CVID patients with increased IEL (n=12, IEL mean 34 [range 22-56] IEL/100 EC), CVID with normal levels of IEL (n=8), celiac disease (n=10, Marsh grade 3a or above) and healthy controls (n=17) by gene expression microarray\",\"gpl\":\"10558\",\"gse\":\"72625\",\"taxon\":\"Homo sapiens\",\"entrytype\":\"GSE\",\"gdstype\":\"Expression profiling by array\",\"ptechtype\":\"\",\"valtype\":\"\",\"ssinfo\":\"\",\"subsetinfo\":\"\",\"pdat\":\"2015/09/02\",\"suppfile\":\"TXT, ZIP\",\"samples\":[{\"accession\":\"GSM1866915\",\"title\":\"CVID_IEL (GI_1541)\"},{\"accession\":\"GSM1866912\",\"title\":\"CVID_normal (GI_1522)\"},{\"accession\":\"GSM1866932\",\"title\":\"healthy (GIK09)\"},{\"accession\":\"GSM1866929\",\"title\":\"healthy (GIK05)\"},{\"accession\":\"GSM1866935\",\"title\":\"healthy (GIK14)\"},{\"accession\":\"GSM1866909\",\"title\":\"CVID_IEL (GI_1509)\"},{\"accession\":\"GSM1866901\",\"title\":\"CVID_normal (GI_1498)\"},{\"accession\":\"GSM1866941\",\"title\":\"healthy (GIK20)\"},{\"accession\":\"GSM1866938\",\"title\":\"healthy (GIK17)\"},{\"accession\":\"GSM1866921\",\"title\":\"celiac_disease (GI_947)\"},{\"accession\":\"GSM1866898\",\"title\":\"CVID_IEL (GI_1203)\"},{\"accession\":\"GSM1866918\",\"title\":\"celiac_disease (GI_930)\"},{\"accession\":\"GSM1866924\",\"title\":\"celiac_disease (GI_1030)\"},{\"accession\":\"GSM1866907\",\"title\":\"CVID_IEL (GI_1482)\"},{\"accession\":\"GSM1866904\",\"title\":\"CVID_normal (GI_1392)\"},{\"accession\":\"GSM1866910\",\"title\":\"CVID_IEL (GI_1513)\"},{\"accession\":\"GSM1866930\",\"title\":\"healthy (GIK07)\"},{\"accession\":\"GSM1866927\",\"title\":\"healthy (GIK03)\"},{\"accession\":\"GSM1866933\",\"title\":\"healthy (GIK12)\"},{\"accession\":\"GSM1866916\",\"title\":\"celiac_disease (GI_870)\"},{\"accession\":\"GSM1866896\",\"title\":\"CVID_IEL (GI_1107)\"},{\"accession\":\"GSM1866913\",\"title\":\"CVID_normal (GI_1526)\"},{\"accession\":\"GSM1866939\",\"title\":\"healthy (GIK18)\"},{\"accession\":\"GSM1866942\",\"title\":\"healthy (GIK21)\"},{\"accession\":\"GSM1866905\",\"title\":\"CVID_IEL (GI_1438)\"},{\"accession\":\"GSM1866925\",\"title\":\"celiac_disease (GI_1032)\"},{\"accession\":\"GSM1866922\",\"title\":\"celiac_disease (GI_959)\"},{\"accession\":\"GSM1866936\",\"title\":\"healthy (GIK15)\"},{\"accession\":\"GSM1866919\",\"title\":\"celiac_disease (GI_939)\"},{\"accession\":\"GSM1866902\",\"title\":\"CVID_IEL (GI_1525)\"},{\"accession\":\"GSM1866899\",\"title\":\"CVID_normal (GI_1504)\"},{\"accession\":\"GSM1866931\",\"title\":\"healthy (GIK08)\"},{\"accession\":\"GSM1866911\",\"title\":\"CVID_IEL (GI_1517)\"},{\"accession\":\"GSM1866928\",\"title\":\"healthy (GIK04)\"},{\"accession\":\"GSM1866908\",\"title\":\"CVID_normal (GI_1486)\"},{\"accession\":\"GSM1866934\",\"title\":\"healthy (GIK13)\"},{\"accession\":\"GSM1866940\",\"title\":\"healthy (GIK19)\"},{\"accession\":\"GSM1866897\",\"title\":\"CVID_normal (GI_1180)\"},{\"accession\":\"GSM1866914\",\"title\":\"CVID_normal (GI_1534)\"},{\"accession\":\"GSM1866937\",\"title\":\"healthy (GIK16)\"},{\"accession\":\"GSM1866920\",\"title\":\"celiac_disease (GI_940)\"},{\"accession\":\"GSM1866917\",\"title\":\"celiac_disease (GI_924)\"},{\"accession\":\"GSM1866900\",\"title\":\"CVID_IEL (GI_1340)\"},{\"accession\":\"GSM1866906\",\"title\":\"CVID_IEL (GI_1469)\"},{\"accession\":\"GSM1866903\",\"title\":\"CVID_IEL (GI_1391)\"},{\"accession\":\"GSM1866923\",\"title\":\"celiac_disease (GI_962)\"},{\"accession\":\"GSM1866926\",\"title\":\"healthy (GIK01)\"}],\"relations\":[],\"extrelations\":[],\"n_samples\":47,\"seriestitle\":\"\",\"platformtitle\":\"\",\"platformtaxa\":\"\",\"samplestaxa\":\"\",\"pubmedids\":[\"27527747\"],\"projects\":[],\"ftplink\":\"ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE72nnn/GSE72625/\",\"geo2r\":\"yes\",\"bioproject\":\"PRJNA294507\"}}}\n",
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [
+    [
+     "acc",
+     "GSE72625"
+    ],
+    [
+     "form",
+     "text"
+    ],
+    [
+     "targ",
+     "self"
+    ],
+    [
+     "view",
+     "brief"
+    ]
+   ],
+   "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi"
+  },
+  "response": {
+   "body": "^SERIES = GSE72625\r\n!Series_title = Gastrointestinal symptoms and pathology in patients with Common variable immunodeficiency\r\n!Series_geo_accession = GSE72625\r\n!Series_status = Public on Sep 02 2015\r\n!Series_submission_date = Sep 02 2015\r\n!Series_last_update_date = Aug 13 2018\r\n!Series_pubmed_id = 27527747\r\n!Series_summary = Based on the findings of increased IEL in duodenal biopsies in CVID, an overlap with celiac disease has been suggested. In the present study, increased IEL, in particular in the pars descendens of the duodenum, was one of the most frequent histopathological finding. We therefore examined the gene expression profile in pars descendens of duodenum in CVID patients with increased IEL (n=12, IEL mean 34 [range 22-56] IEL/100 EC), CVID with normal levels of IEL (n=8), celiac disease (n=10, Marsh grade 3a or above) and healthy controls (n=17) by gene expression microarray\r\n!Series_overall_design = GI histopathological findings in 53 CVID patients that underwent upper and lower endoscopic examination were addressed. For the microarray analysis 20 CVID (8 CVID_normal and 12 CVID with incresed IEL), 10 patients with celiac diseases and 17 healthy controls were included.\r\n!Series_type = Expression profiling by array\r\n!Series_contributor = Silje,F,J\u00f8rgensen\r\n!Series_sample_id = GSM1866896\r\n!Series_sample_id = GSM1866897\r\n!Series_sample_id = GSM1866898\r\n!Series_sample_id = GSM1866899\r\n!Series_sample_id = GSM1866900\r\n!Series_sample_id = GSM1866901\r\n!Series_sample_id = GSM1866902\r\n!Series_sample_id = GSM1866903\r\n!Series_sample_id = GSM1866904\r\n!Series_sample_id = GSM1866905\r\n!Series_sample_id = GSM1866906\r\n!Series_sample_id = GSM1866907\r\n!Series_sample_id = GSM1866908\r\n!Series_sample_id = GSM1866909\r\n!Series_sample_id = GSM1866910\r\n!Series_sample_id = GSM1866911\r\n!Series_sample_id = GSM1866912\r\n!Series_sample_id = GSM1866913\r\n!Series_sample_id = GSM1866914\r\n!Series_sample_id = GSM1866915\r\n!Series_sample_id = GSM1866916\r\n!Series_sample_id = GSM1866917\r\n!Series_sample_id = GSM1866918\r\n!Series_sample_id = GSM1866919\r\n!Series_sample_id = GSM1866920\r\n!Series_sample_id = GSM1866921\r\n!Series_sample_id = GSM1866922\r\n!Series_sample_id = GSM1866923\r\n!Series_sample_id = GSM1866924\r\n!Series_sample_id = GSM1866925\r\n!Series_sample_id = GSM1866926\r\n!Series_sample_id = GSM1866927\r\n!Series_sample_id = GSM1866928\r\n!Series_sample_id = GSM1866929\r\n!Series_sample_id = GSM1866930\r\n!Series_sample_id = GSM1866931\r\n!Series_sample_id = GSM1866932\r\n!Series_sample_id = GSM1866933\r\n!Series_sample_id = GSM1866934\r\n!Series_sample_id = GSM1866935\r\n!Series_sample_id = GSM1866936\r\n!Series_sample_id = GSM1866937\r\n!Series_sample_id = GSM1866938\r\n!Series_sample_id = GSM1866939\r\n!Series_sample_id = GSM1866940\r\n!Series_sample_id = GSM1866941\r\n!Series_sample_id = GSM1866942\r\n!Series_contact_name = Silje,,Fjellg\u00e5rd J\u00f8rgensen\r\n!Series_contact_department = Research institute of internal medicine\r\n!Series_contact_institute = Oslo University Hospital\r\n!Series_contact_address = Postboks 4950 Nydalen\r\n!Series_contact_city = Oslo\r\n!Series_contact_zip/postal_code = 0424\r\n!Series_contact_country = Norway\r\n!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE72nnn/GSE72625/suppl/GSE72625_RAW.tar\r\n!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE72nnn/GSE72625/suppl/GSE72625_non-normalized_data.txt.gz\r\n!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE72nnn/GSE72625/suppl/GSE72625_supplementary_tables.txt.zip.gz\r\n!Series_platform_id = GPL10558\r\n!Series_platform_organism = Homo sapiens\r\n!Series_platform_taxid = 9606\r\n!Series_sample_organism = Homo sapiens\r\n!Series_sample_taxid = 9606\r\n!Series_relation = BioProject: https://www.ncbi.nlm.nih.gov/bioproject/PRJNA294507\r\n",
+   "headers": {
+    "content-type": "geo/text"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": null,
+   "method": "HEAD",
+   "query": [],
+   "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE72nnn/GSE72625/matrix/GSE72625_series_matrix.txt.gz"
+  },
+  "response": {
+   "body": "",
+   "headers": {
+    "content-length": "12213717",
+    "content-type": "application/x-gzip",
+    "last-modified": "Wed, 02 Dec 2026 07:37:18 GMT"
+   },
+   "status": 200
+  }
+ },
+ {
+  "request": {
+   "body": null,
+   "method": "GET",
+   "query": [],
+   "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE72nnn/GSE72625/suppl/filelist.txt"
+  },
+  "response": {
+   "body": "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE72625_RAW.tar\t04/26/2016 12:35:02\t27443200\tTAR\nFile\tGPL10558_HumanHT-12_V4_0_R1_15002873_B.txt.gz\t10/11/2012 09:44:05\t13716199\tTXT\nFile\tGPL10558_HumanHT-12_V4_0_R2_15002873_B.txt.gz\t10/11/2012 09:44:09\t13721073\tTXT\n",
+   "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "last-modified": "Tue, 26 Apr 2016 16:35:02 GMT"
+   },
+   "status": 200
+  }
+ }
+]

@@ -291,6 +291,13 @@ def geo_platform_annot_head(adapter, client: Client) -> None:
         raise QuarryError("upstream_failed", "GEO platform FTP HEAD on GPL570.annot.gz returned no Content-Length")
 
 
+def geo_series_matrix_head(adapter, client: Client) -> None:
+    """Metadata-only HEAD on GSE24080_series_matrix.txt.gz (zero payload bytes)."""
+    resp = client.request(adapter.series_ftp, "HEAD", "GSE24nnn/GSE24080/matrix/GSE24080_series_matrix.txt.gz")
+    if resp.status_code != 200 or not (resp.headers.get("content-length") or "").strip():
+        raise QuarryError("upstream_failed", "GEO series FTP HEAD on GSE24080_series_matrix.txt.gz returned no Content-Length")
+
+
 def terms(curie: Curie, words: str) -> Probe:
     """One OLS route's three paths: the term (through ancestors), its ancestors, and search."""
     def probe(adapter, client):
@@ -305,6 +312,7 @@ PROBES: dict[tuple[str, str], Probe] = {
     ("geo", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"): search_one(MYELOMA_SINCE),
     ("geo", "https://www.ncbi.nlm.nih.gov/geo/query"): files(Curie("geo", "GSE24080")),
     ("geo", "https://ftp.ncbi.nlm.nih.gov/geo/platforms"): geo_platform_annot_head,
+    ("geo", "https://ftp.ncbi.nlm.nih.gov/geo/series"): geo_series_matrix_head,
     ("ena", "https://www.ebi.ac.uk/ena/portal/api"): search_one(MYELOMA_SINCE),
     # the taxonomy service answers an organism name before the portal search runs
     ("ena", "https://www.ebi.ac.uk/ena/taxonomy/rest"):

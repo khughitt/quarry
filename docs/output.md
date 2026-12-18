@@ -137,7 +137,11 @@ record. The report describes coverage of the selected indexes.
 ## File listing
 
 The listing contains canonical record `id`, owning `resource` and a `files`
-array. An empty array is allowed.
+array. An empty array is allowed. For GEO series, `files` always includes the
+HEAD-verified series matrix file(s) (`GSE<n>_series_matrix.txt.gz` or one
+`GSE<n>-GPL<m>_series_matrix.txt.gz` per platform) ahead of listed
+supplementary files, so default `--acquisition` and `--plan` selections for a
+GEO series include its matrix file(s).
 
 ## File
 
@@ -149,9 +153,18 @@ array. An empty array is allowed.
 | `checksums` | Optional object of algorithm names to digest strings. Omitted when empty. |
 | `media_type` | Optional media-type string. A listed directory can use inode/directory. |
 | `license` | Optional provider licence text string. Omitted when unknown. |
+| `verified` | Optional verification method string (`"head"` when a HEAD request returned HTTP 200 in this call). Omitted for URLs only listed from metadata. Set by GEO on series matrices and platform `GPL<n>.annot.gz` files. |
+| `inventory` | Optional archive inventory, present only on archive rows (`.tar`, `.tar.gz`, `.tgz`, `.zip`, case-insensitive) when `--inventory` is requested. Either `{"source": "filelist.txt", "members": [{"name", "size", "type"}]}` or `"unknown"` when no inventory exists or `suppl/filelist.txt` returned HTTP 404. |
 
 Known optional fields are emitted even when their values are empty strings
 or zero. Listing URLs alone does not establish retrieval permission or uptime.
+Under `--inventory`, GEO populates `GSE<n>_RAW.tar`'s `size` from the
+`filelist.txt` `Archive` row when unset without setting `verified: "head"`,
+omits `filelist.txt`'s un-zoned `Time` column, and never emits archive members
+as top-level `File` rows. A missing `filelist.txt` (HTTP 404) yields
+`inventory: "unknown"`, never an empty member list; a malformed `filelist.txt`
+body or non-404 HTTP failure raises `upstream_failed`. Neither `verified` nor
+`inventory` enters acquisition requests or static plans.
 
 ## Acquisition request
 

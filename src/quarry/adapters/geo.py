@@ -1,24 +1,27 @@
-"""GEO through E-utilities db=gds, the acc.cgi display, and the platform FTP mirror:
-phrases become quoted [All Fields] clauses over series (gse[ETYP]); series brief SOFT text
-supplies files, SuperSeries relations and sample taxon ids; platform quick MINiML XML and
-HEAD-verified .annot.gz supply platform metadata and probe-annotation locators."""
+"""GEO through E-utilities db=gds, the acc.cgi display, and the platform/series FTP mirrors:
+phrases become quoted [All Fields] clauses over series (gse[ETYP]); series brief SOFT text,
+HEAD-verified series matrices and opt-in suppl/filelist.txt supply series files and relations;
+platform quick MINiML XML and HEAD-verified .annot.gz supply platform metadata and probe-annotation locators."""
 from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from decimal import Decimal
+from typing import Literal
 
 from quarry.adapters import eutils
 from quarry.adapters.base import NO_TIME, Prepared
 from quarry.catalog import Resource
 from quarry.errors import QuarryError
-from quarry.files import File
+from quarry.files import ArchiveInventory, File, InventoryMember
 from quarry.http import Client, UpstreamError
 from quarry.ids import Curie
 from quarry.query import Query
 from quarry.results import Coverage, Result, completeness
+
+__all__ = ["Geo", "compile_query", "make"]
 
 TAXON = re.compile(r"^ncbitaxon:(\d+)$", re.IGNORECASE)
 GSE = re.compile(r"^GSE([1-9][0-9]*)$")
@@ -29,8 +32,12 @@ PRJ = re.compile(r"^PRJ[DEN][A-Z]\d+$")
 SRA = re.compile(r"^[SED]R[APRSXZ]\d+$")
 FTP = "ftp://ftp.ncbi.nlm.nih.gov/"
 SUPPL = re.compile(r"^!Series_supplementary_file = (\S+)$", re.M)
+PLATFORM_LINE = re.compile(r"^!Series_platform_id(?:[ \t=].*|$)", re.M)
+PLATFORM_ID = re.compile(r"^!Series_platform_id = (GPL[1-9][0-9]*)$")
 RELATION = re.compile(r"^!Series_relation = (?:SuperSeries of|SubSeries of): (GSE[1-9][0-9]*)$", re.M)
 TAXID = re.compile(r"^!Series_sample_taxid = ([0-9;]+)$", re.M)
+ARCHIVE_SUFFIXES = (".tar", ".tar.gz", ".tgz", ".zip")
+FILELIST_HEADER = ["#Archive/File", "Name", "Time", "Size", "Type"]
 STRINGS = ("title", "summary", "taxon", "pdat", "bioproject", "ptechtype", "gpl")
 GPL_RELATIONS = frozenset({"Alternative to", "Affiliated with"})
 
@@ -288,6 +295,69 @@ def _summarize_samples(headers: Iterable[tuple[str, dict[str, list[str]]]], seri
     return {"id": series, "resource": "geo", "sample_count": sample_count, "fields": fields}
 
 
+def _geo_subdir(prefix: str, digits: str) -> str:
+    return f"{prefix}nnn" if int(digits) < 1000 else f"{prefix}{digits[:-3]}nnn"
+
+
+def _parse_content_length(headers: Mapping[str, str], label: str) -> int | None:
+    raw_len = headers.get("content-length")
+    if raw_len is None:
+        return None
+    stripped = raw_len.strip()
+    if not stripped or not stripped.isascii() or not stripped.isdigit():
+        raise UpstreamError(f"geo ftp {label}: malformed Content-Length {raw_len!r}")
+    return int(stripped)
+
+
+def _series_platforms(text: str, series: str) -> list[str]:
+    lines = PLATFORM_LINE.findall(text)
+    if not lines:
+        raise UpstreamError(f"geo brief {series}: missing !Series_platform_id")
+    platforms: list[str] = []
+    seen: set[str] = set()
+    for line in lines:
+        match = PLATFORM_ID.fullmatch(line)
+        if match is None:
+            raise UpstreamError(f"geo brief {series}: malformed !Series_platform_id line")
+        gpl = match.group(1)
+        if gpl in seen:
+            raise UpstreamError(f"geo brief {series}: duplicate !Series_platform_id {gpl}")
+        seen.add(gpl)
+        platforms.append(gpl)
+    return platforms
+
+
+def _is_archive(name: str) -> bool:
+    return name.lower().endswith(ARCHIVE_SUFFIXES)
+
+
+def _parse_filelist(text: str, series: str, expected_archive: str) -> tuple[int, ArchiveInventory]:
+    lines = [line for line in text.replace("\r\n", "\n").split("\n") if line.strip()]
+    if not lines or lines[0].split("\t") != FILELIST_HEADER:
+        raise UpstreamError(f"geo filelist {series}: invalid or missing header")
+    archives: list[tuple[str, int]] = []
+    members: list[InventoryMember] = []
+    for line in lines[1:]:
+        cols = line.split("\t")
+        if len(cols) != 5:
+            raise UpstreamError(f"geo filelist {series}: expected 5 tab-separated columns")
+        kind, name, _time, raw_size, ftype = (c.strip() for c in cols)
+        if kind not in ("Archive", "File") or not name or not ftype:
+            raise UpstreamError(f"geo filelist {series}: malformed row {line!r}")
+        if not raw_size or not raw_size.isascii() or not raw_size.isdigit():
+            raise UpstreamError(f"geo filelist {series}: malformed size {raw_size!r} for {name}")
+        size = int(raw_size)
+        if kind == "Archive":
+            archives.append((name, size))
+        else:
+            members.append(InventoryMember(name=name, size=size, type=ftype))
+    if len(archives) != 1 or archives[0][0] != expected_archive:
+        raise UpstreamError(f"geo filelist {series}: expected one Archive row for {expected_archive}")
+    if not members:
+        raise UpstreamError(f"geo filelist {series}: archive {expected_archive} lists no File members")
+    return archives[0][1], ArchiveInventory(source="filelist.txt", members=tuple(members))
+
+
 class Geo:
     match = "exact"
     filters = frozenset({"organism"})
@@ -296,7 +366,7 @@ class Geo:
 
     def __init__(self, resource: Resource):
         self.resource = resource
-        self.eutils, self.web, self.ftp = resource.routes[0], resource.routes[1], resource.routes[2]
+        self.eutils, self.web, self.ftp, self.series_ftp = resource.routes[:4]
 
     def search(self, client: Client, query: Query) -> tuple[Coverage, list[Result]]:
         return self.prepare(query).execute(client)
@@ -388,25 +458,19 @@ class Geo:
         return _row(summary, taxon=taxon, manufacturer=manufacturer)[0], platform
 
     def _platform_files(self, client: Client, curie: Curie, digits: str, platform: ET.Element) -> list[File]:
-        n = int(digits)
-        subdir = "GPLnnn" if n < 1000 else f"GPL{digits[:-3]}nnn"
+        subdir = _geo_subdir("GPL", digits)
         rel_annot = f"{subdir}/{curie.local}/annot/{curie.local}.annot.gz"
         head = client.request(self.ftp, "HEAD", rel_annot, accept=frozenset({404}))
         files: list[File] = []
         if head.status_code == 200:
-            raw_len = head.headers.get("content-length")
-            size_int: int | None = None
-            if raw_len is not None:
-                stripped = raw_len.strip()
-                if not stripped or not stripped.isascii() or not stripped.isdigit():
-                    raise UpstreamError(f"geo ftp {curie.local}: malformed Content-Length {raw_len!r}")
-                size_int = int(stripped)
+            size_int = _parse_content_length(head.headers, curie.local)
             files.append(
                 File(
                     name=f"{curie.local}.annot.gz",
                     urls=(f"{self.ftp.url.rstrip('/')}/{rel_annot}", f"{FTP}geo/platforms/{rel_annot}"),
                     size=size_int,
                     media_type="application/gzip",
+                    verified="head",
                 )
             )
         elif head.status_code != 404:
@@ -450,29 +514,95 @@ class Geo:
             return self._fetch_platform(client, curie, digits)[0]
         return self._series_result(*self._fetch_series(client, curie))
 
-    def files(self, client: Client, curie: Curie) -> tuple[Result, list[File]]:
+    def _series_matrix_files(self, client: Client, curie: Curie, subdir: str, platforms: list[str]) -> list[File]:
+        names = (
+            [f"{curie.local}_series_matrix.txt.gz"]
+            if len(platforms) == 1
+            else [f"{curie.local}-{gpl}_series_matrix.txt.gz" for gpl in platforms]
+        )
+        matrices: list[File] = []
+        for name in names:
+            rel_matrix = f"{subdir}/{curie.local}/matrix/{name}"
+            head = client.request(self.series_ftp, "HEAD", rel_matrix, accept=frozenset({404}))
+            if head.status_code == 404:
+                raise UpstreamError(
+                    f"geo ftp {curie.local}: expected series matrix {name} returned HTTP 404",
+                    status_code=404,
+                )
+            if head.status_code != 200:
+                raise UpstreamError(
+                    f"geo ftp {curie.local}: unexpected HTTP {head.status_code} for {name}",
+                    status_code=head.status_code,
+                )
+            size_int = _parse_content_length(head.headers, f"{curie.local} {name}")
+            matrices.append(
+                File(
+                    name=name,
+                    urls=(f"{self.series_ftp.url.rstrip('/')}/{rel_matrix}", f"{FTP}geo/series/{rel_matrix}"),
+                    size=size_int,
+                    media_type="application/gzip",
+                    verified="head",
+                )
+            )
+        return matrices
+
+    def _raw_inventory(self, client: Client, curie: Curie, subdir: str, raw_name: str) -> tuple[int | None, ArchiveInventory | Literal["unknown"]]:
+        rel_list = f"{subdir}/{curie.local}/suppl/filelist.txt"
+        response = client.request(self.series_ftp, "GET", rel_list, accept=frozenset({404}))
+        if response.status_code == 404:
+            return None, "unknown"
+        if response.status_code != 200:
+            raise UpstreamError(
+                f"geo ftp {curie.local}: unexpected HTTP {response.status_code} for suppl/filelist.txt",
+                status_code=response.status_code,
+            )
+        return _parse_filelist(response.text, curie.local, raw_name)
+
+    def files(self, client: Client, curie: Curie, *, inventory: bool = False) -> tuple[Result, list[File]]:
         kind_tag, digits = _parse_geo_curie(curie)
+        if inventory and kind_tag != "GSE":
+            raise QuarryError("unsupported_id", f"{curie}: --inventory needs a GEO series (GSE)")
         if kind_tag == "GPL":
             result, platform = self._fetch_platform(client, curie, digits)
             return result, self._platform_files(client, curie, digits, platform)
         summary, text = self._fetch_series(client, curie)
+        platforms = _series_platforms(text, curie.local)
         urls = SUPPL.findall(text)
         if len(urls) != sum(line.startswith("!Series_supplementary_file") for line in text.split("\n")):
             raise UpstreamError("geo brief: a supplementary file line could not be read")
-        files = []
+        suppl_rows: list[tuple[str, tuple[str, ...]]] = []
         for url in urls:
             if url == "NONE":                       # GEO's SOFT spelling of "no supplementary files"
                 continue
             if not url.startswith(FTP):
                 raise UpstreamError(f"geo brief: a supplementary file is not under ftp.ncbi.nlm.nih.gov: {url}")
-            files.append(File(name=url.rsplit("/", 1)[1], urls=(f"https://ftp.ncbi.nlm.nih.gov/{url[len(FTP):]}", url)))
+            suppl_rows.append((url.rsplit("/", 1)[1], (f"https://ftp.ncbi.nlm.nih.gov/{url[len(FTP):]}", url)))
+
+        subdir = _geo_subdir("GSE", digits)
+        files = self._series_matrix_files(client, curie, subdir, platforms)
+        raw_name = f"{curie.local}_RAW.tar"
+        raw_size: int | None = None
+        raw_inv: ArchiveInventory | Literal["unknown"] | None = None
+        if inventory and any(name == raw_name for name, _ in suppl_rows):
+            raw_size, raw_inv = self._raw_inventory(client, curie, subdir, raw_name)
+
+        for name, row_urls in suppl_rows:
+            size: int | None = None
+            row_inv: ArchiveInventory | Literal["unknown"] | None = None
+            if inventory:
+                if name == raw_name:
+                    size = raw_size
+                    row_inv = raw_inv
+                elif _is_archive(name):
+                    row_inv = "unknown"
+            files.append(File(name=name, urls=row_urls, size=size, inventory=row_inv))
         return self._series_result(summary, text), files
 
 
 def make(resource: Resource) -> Geo:
-    if len(resource.routes) < 3:
+    if len(resource.routes) < 4:
         raise QuarryError(
             "catalog_invalid",
-            f"the {resource.id} resource needs three routes (E-utilities, accession display and platform FTP)",
+            f"the {resource.id} resource needs four routes (E-utilities, accession display, platform FTP and series FTP)",
         )
     return Geo(resource)

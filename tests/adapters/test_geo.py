@@ -25,6 +25,9 @@ from tests.recordings.geo import (
     GPL570,
     GPL9999999,
     GSE24080,
+    GSE312639,
+    GSE72625,
+    GSE9782,
     MYELOMA,
     UNKNOWN,
 )
@@ -35,6 +38,7 @@ GEO = geo.make(CAT.resources["geo"])
 EU = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 WEB = "https://www.ncbi.nlm.nih.gov/geo/query"
 FTP_HTTPS = "https://ftp.ncbi.nlm.nih.gov/geo/platforms"
+SERIES_FTP_HTTPS = "https://ftp.ncbi.nlm.nih.gov/geo/series"
 SUMMARY = {"uid": "200024080", "accession": "GSE24080", "title": "MAQC-II", "summary": "s", "taxon": "Homo sapiens",
            "entrytype": "GSE", "pdat": "2010/09/11", "pubmedids": ["20064235", "20676074"], "bioproject": "PRJNA130207",
            "extrelations": [{"relationtype": "SRA", "targetobject": "SRP000001", "targetftplink": ""}]}
@@ -77,9 +81,16 @@ GPL_MINIML = (
 BRIEF = ("!Series_title = MAQC-II\n!Series_geo_accession = GSE24080\n"
          "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_clean.xls.gz\n"
          "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_RAW.tar\n"
+         "!Series_platform_id = GPL570\n"
          "!Series_platform_taxid = 9606\n!Series_sample_taxid = 9606\n"
          "!Series_relation = SubSeries of: GSE16716\n"
          "!Series_relation = BioProject: https://www.ncbi.nlm.nih.gov/bioproject/PRJNA130207\n")
+FILELIST = (
+    "#Archive/File\tName\tTime\tSize\tType\n"
+    "Archive\tGSE24080_RAW.tar\t01/17/2013 14:59:31\t3595765760\tTAR\n"
+    "File\tGSM592391.CEL.gz\t09/10/2010 14:53:42\t9079448\tCEL\n"
+    "File\tGSM592392.CEL.gz\t09/10/2010 14:53:43\t9110000\tCEL\n"
+)
 
 
 def test_compile_phrases_organism_and_dates():
@@ -167,9 +178,48 @@ def test_native_query_matching_samples_is_refused_as_unsupported_id():
     assert caught.value.kind == "unsupported_id"
 
 
-def fetch(summary=SUMMARY, text=BRIEF):
-    return ReplayTransport([esearch("GSE24080[ACCN] AND gse[ETYP]", 1, ["200024080"], retmax=20), esummary([summary]),
-                            brief("GSE24080", text)])
+def matrix_head_ex(subdir: str, acc: str, name: str, status: int = 200, content_length: str | None = "63487312"):
+    headers = {"content-length": content_length} if content_length is not None else None
+    return exchange(
+        "HEAD",
+        f"{SERIES_FTP_HTTPS}/{subdir}/{acc}/matrix/{name}",
+        status=status,
+        body="",
+        content_type="application/x-gzip" if status == 200 else "text/html",
+        headers=headers,
+    )
+
+
+def filelist_ex(subdir: str, acc: str, body: str = FILELIST, status: int = 200):
+    return exchange(
+        "GET",
+        f"{SERIES_FTP_HTTPS}/{subdir}/{acc}/suppl/filelist.txt",
+        status=status,
+        body=body,
+        content_type="text/plain" if status == 200 else "text/html",
+    )
+
+
+def fetch(summary=SUMMARY, text=BRIEF, extra=()):
+    acc = summary["accession"]
+    uid = summary["uid"]
+    return ReplayTransport([
+        esearch(f"{acc}[ACCN] AND gse[ETYP]", 1, [uid], retmax=20),
+        esummary([summary]),
+        brief(acc, text),
+        *extra,
+    ])
+
+
+def fetch_files(summary=SUMMARY, text=BRIEF, matrices=("GSE24080_series_matrix.txt.gz",),
+                content_length="63487312", filelist=None):
+    acc = summary["accession"]
+    digits = acc[3:]
+    subdir = "GSEnnn" if int(digits) < 1000 else f"GSE{digits[:-3]}nnn"
+    extra = [matrix_head_ex(subdir, acc, name, content_length=content_length) for name in matrices]
+    if filelist is not None:
+        extra.append(filelist)
+    return fetch(summary=summary, text=text, extra=extra)
 
 
 def test_show_adds_relations_and_taxon_from_the_brief():
@@ -178,25 +228,53 @@ def test_show_adds_relations_and_taxon_from_the_brief():
     assert shown.domain_fields == {"biology": {"organism": "Homo sapiens", "taxon": "ncbitaxon:9606"}}
 
 
-def test_files_come_from_the_brief_with_https_first_and_no_checksum():
-    record, files = GEO.files(replay_client(fetch()), Curie("geo", "GSE24080"))
+def test_files_include_head_verified_matrix_and_listed_supplementary_files():
+    t = fetch_files()
+    record, files = GEO.files(replay_client(t), Curie("geo", "GSE24080"))
+    assert t.pending == []
     assert record.id == "geo:GSE24080"
     assert [f.as_dict() for f in files] == [
-        {"name": "GSE24080_clean.xls.gz", "urls": ["https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_clean.xls.gz",
-                                                   "ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_clean.xls.gz"]},
-        {"name": "GSE24080_RAW.tar", "urls": ["https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_RAW.tar",
-                                              "ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_RAW.tar"]}]
+        {
+            "name": "GSE24080_series_matrix.txt.gz",
+            "urls": [
+                "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/matrix/GSE24080_series_matrix.txt.gz",
+                "ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/matrix/GSE24080_series_matrix.txt.gz",
+            ],
+            "size": 63487312,
+            "media_type": "application/gzip",
+            "verified": "head",
+        },
+        {
+            "name": "GSE24080_clean.xls.gz",
+            "urls": [
+                "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_clean.xls.gz",
+                "ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_clean.xls.gz",
+            ],
+        },
+        {
+            "name": "GSE24080_RAW.tar",
+            "urls": [
+                "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_RAW.tar",
+                "ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_RAW.tar",
+            ],
+        },
+    ]
 
 
 @pytest.mark.parametrize("spelling", [None, "!Series_supplementary_file = NONE"])
-def test_series_without_supplementary_files_lists_nothing_and_cannot_be_acquired(monkeypatch, spelling):   # Review Focus 2
+def test_series_without_supplementary_files_still_lists_verified_matrix(monkeypatch, spelling):   # Review Focus 2
     kept = [line for line in BRIEF.splitlines() if "supplementary" not in line] + ([spelling] if spelling else [])
     text = "\n".join(kept) + "\n"
-    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(fetch(text=text)))
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(fetch_files(text=text)))
     out = CliRunner().invoke(main, ["--json", "files", "geo:GSE24080"], catch_exceptions=False)
-    assert out.exit_code == 0 and json.loads(out.stdout)["files"] == []
-    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(fetch(text=text)))
+    listed = json.loads(out.stdout)["files"]
+    assert out.exit_code == 0 and [f["name"] for f in listed] == ["GSE24080_series_matrix.txt.gz"]
+    assert listed[0]["verified"] == "head"
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(fetch_files(text=text)))
     out = CliRunner().invoke(main, ["--json", "files", "geo:GSE24080", "--acquisition"], catch_exceptions=False)
+    assert out.exit_code == 0 and [r["name"] for r in json.loads(out.stdout)["resources"]] == ["GSE24080_series_matrix.txt.gz"]
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(fetch_files(text=text)))
+    out = CliRunner().invoke(main, ["--json", "files", "geo:GSE24080", "--file", "*.tar", "--acquisition"], catch_exceptions=False)
     assert out.exit_code == 1 and json.loads(out.stderr)["error"]["kind"] == "no_files"
 
 
@@ -317,6 +395,7 @@ def test_recorded_gpl570_show_files_and_cli_acquisition(monkeypatch):
     assert rec == shown
     assert [f.name for f in files] == ["GPL570.annot.gz", "GPL570.soft"]
     assert files[0].size is not None and files[0].size > 0 and files[0].media_type == "application/gzip"
+    assert files[0].verified == "head" and files[1].verified is None
     assert files[1].media_type == "text/plain"
     assert files[1].urls == ("https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL570&targ=self&form=text&view=data",)
 
@@ -388,15 +467,64 @@ def test_recorded_missing_gpl9999999_is_not_found():
 
 def test_recorded_files_and_acquisition(monkeypatch):
     _, files = GEO.files(replay("files-gse24080"), GSE24080)
-    assert [f.name for f in files] == ["GSE24080_MM_UAMS565_ClinInfo_27Jun2008_LS_clean.xls.gz", "GSE24080_RAW.tar"]
+    assert [f.name for f in files] == [
+        "GSE24080_series_matrix.txt.gz",
+        "GSE24080_MM_UAMS565_ClinInfo_27Jun2008_LS_clean.xls.gz",
+        "GSE24080_RAW.tar",
+    ]
+    assert files[0].verified == "head" and files[0].size is not None and files[0].size > 0
+    assert files[0].media_type == "application/gzip"
+    assert all(f.verified is None and f.inventory is None for f in files[1:])
     monkeypatch.setattr(context, "make_client", lambda trace: replay("files-gse24080"))
     out = CliRunner().invoke(main, ["--json", "files", "geo:GSE24080", "--acquisition"], catch_exceptions=False)
     request = json.loads(out.stdout)
     assert out.exit_code == 0 and request["locator"] == "accession:geo:GSE24080"
     assert [r["url"] for r in request["resources"]] == [
+        "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/matrix/GSE24080_series_matrix.txt.gz",
         "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_MM_UAMS565_ClinInfo_27Jun2008_LS_clean.xls.gz",
-        "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_RAW.tar"]
+        "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_RAW.tar",
+    ]
     assert all("expected" not in r for r in request["resources"])
+
+
+def test_recorded_multiplatform_raw_inventory_gse312639():
+    _, files = GEO.files(replay("files-gse312639-inventory"), GSE312639, inventory=True)
+    assert [f.name for f in files] == [
+        "GSE312639-GPL19057_series_matrix.txt.gz",
+        "GSE312639-GPL24247_series_matrix.txt.gz",
+        "GSE312639_RAW.tar",
+    ]
+    assert all(f.verified == "head" and f.size is not None and f.size > 0 for f in files[:2])
+    raw = files[2]
+    assert raw.verified is None and raw.size is not None and raw.size > 0
+    assert raw.inventory is not None and raw.inventory != "unknown"
+    assert raw.inventory.source == "filelist.txt"
+    assert len(raw.inventory.members) > 0
+    assert all(m.name.startswith("GSM") and m.size >= 0 and m.type for m in raw.inventory.members)
+
+
+def test_recorded_manifest_only_raw_inventory_gse72625():
+    _, files = GEO.files(replay("files-gse72625-inventory"), GSE72625, inventory=True)
+    by_name = {f.name: f for f in files}
+    assert by_name["GSE72625_series_matrix.txt.gz"].verified == "head"
+    raw = by_name["GSE72625_RAW.tar"]
+    assert raw.verified is None and raw.size is not None and raw.size > 0
+    assert raw.inventory is not None and raw.inventory != "unknown"
+    assert len(raw.inventory.members) > 0
+    assert all(m.name.startswith("GPL10558") for m in raw.inventory.members)
+    assert not any(m.name.startswith("GSM") for m in raw.inventory.members)
+    assert by_name["GSE72625_supplementary_tables.txt.zip.gz"].inventory is None
+
+
+def test_recorded_multiplatform_without_raw_tar_gse9782():
+    _, files = GEO.files(replay("files-gse9782-inventory"), GSE9782, inventory=True)
+    assert [f.name for f in files] == [
+        "GSE9782-GPL96_series_matrix.txt.gz",
+        "GSE9782-GPL97_series_matrix.txt.gz",
+        "GSE9782_All_MAS5_Myeloma_Variance.txt",
+    ]
+    assert all(f.verified == "head" and f.inventory is None for f in files[:2])
+    assert files[2].verified is None and files[2].inventory is None
 
 
 def test_organism_compiles_to_the_taxon_subtree_by_id_and_by_name():
@@ -405,9 +533,9 @@ def test_organism_compiles_to_the_taxon_subtree_by_id_and_by_name():
     assert geo.compile_query(Query(phrases=("x",), filters={"organism": "Mus"})).endswith(' AND "Mus"[ORGN]')
 
 
-def test_geo_make_requires_three_routes():
+def test_geo_make_requires_four_routes():
     from dataclasses import replace
-    short = replace(CAT.resources["geo"], routes=CAT.resources["geo"].routes[:2])
+    short = replace(CAT.resources["geo"], routes=CAT.resources["geo"].routes[:3])
     with pytest.raises(QuarryError) as caught:
         geo.make(short)
     assert caught.value.kind == "catalog_invalid"
@@ -662,6 +790,7 @@ def test_files_gpl_orders_annot_suppl_and_internal_soft_and_supports_acquisition
             ],
             "size": 21254875,
             "media_type": "application/gzip",
+            "verified": "head",
         },
         {
             "name": "GPL570.soft",
@@ -1011,3 +1140,195 @@ def test_show_sample_metadata_refuses_bad_ids_before_transport(monkeypatch, curi
     result = CliRunner().invoke(main, ["show", curie, flag, "--json"])
     assert result.exit_code == 1 and result.stdout == ""
     assert json.loads(result.stderr)["error"]["kind"] == kind
+
+
+def test_series_multiplatform_and_low_number_matrix_names():
+    summary_9782 = {**SUMMARY, "uid": "200009782", "accession": "GSE9782"}
+    brief_9782 = (
+        "!Series_geo_accession = GSE9782\n"
+        "!Series_platform_id = GPL96\n"
+        "!Series_platform_id = GPL97\n"
+        "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE9nnn/GSE9782/suppl/GSE9782_All.txt\n"
+    )
+    t = fetch_files(
+        summary=summary_9782,
+        text=brief_9782,
+        matrices=("GSE9782-GPL96_series_matrix.txt.gz", "GSE9782-GPL97_series_matrix.txt.gz"),
+        content_length=None,
+    )
+    _, files = GEO.files(replay_client(t), Curie("geo", "GSE9782"))
+    assert t.pending == []
+    assert [f.name for f in files] == [
+        "GSE9782-GPL96_series_matrix.txt.gz",
+        "GSE9782-GPL97_series_matrix.txt.gz",
+        "GSE9782_All.txt",
+    ]
+    assert files[0].verified == "head" and files[0].size is None
+    assert files[1].verified == "head" and files[1].size is None
+    assert files[2].verified is None
+
+    summary_5 = {**SUMMARY, "uid": "200000005", "accession": "GSE5"}
+    brief_5 = "!Series_geo_accession = GSE5\n!Series_platform_id = GPL1\n!Series_supplementary_file = NONE\n"
+    t5 = fetch_files(summary=summary_5, text=brief_5, matrices=("GSE5_series_matrix.txt.gz",), content_length="100")
+    _, files5 = GEO.files(replay_client(t5), Curie("geo", "GSE5"))
+    assert t5.pending == []
+    assert files5[0].urls == (
+        "https://ftp.ncbi.nlm.nih.gov/geo/series/GSEnnn/GSE5/matrix/GSE5_series_matrix.txt.gz",
+        "ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSEnnn/GSE5/matrix/GSE5_series_matrix.txt.gz",
+    )
+
+
+@pytest.mark.parametrize("platform_lines", [
+    [],
+    ["!Series_platform_id = "],
+    ["!Series_platform_id = GPL0"],
+    ["!Series_platform_id = GPL0570"],
+    ["!Series_platform_id = GSE24080"],
+    ["!Series_platform_id bad"],
+    ["!Series_platform_id = GPL570", "!Series_platform_id = GPL570"],
+])
+def test_series_missing_malformed_or_duplicate_platform_id_is_upstream_error(platform_lines):
+    lines = [line for line in BRIEF.splitlines() if not line.startswith("!Series_platform_id")]
+    text = "\n".join(lines + platform_lines) + "\n"
+    t = fetch(text=text)
+    with pytest.raises(QuarryError) as caught:
+        GEO.files(replay_client(t), Curie("geo", "GSE24080"))
+    assert caught.value.kind == "upstream_failed" and t.pending == []
+
+
+@pytest.mark.parametrize("status, content_length", [(404, None), (403, None), (204, None), (200, "abc"), (200, "")])
+def test_series_matrix_head_failure_or_bad_length_is_upstream_error(status, content_length):
+    t = fetch(extra=[matrix_head_ex("GSE24nnn", "GSE24080", "GSE24080_series_matrix.txt.gz",
+                                    status=status, content_length=content_length)])
+    with pytest.raises(QuarryError) as caught:
+        GEO.files(replay_client(t), Curie("geo", "GSE24080"))
+    assert caught.value.kind == "upstream_failed" and t.pending == []
+    assert "GSE24080_series_matrix.txt.gz" in caught.value.detail
+
+
+def test_series_inventory_parses_filelist_marks_other_archives_unknown_and_populates_tar_size(monkeypatch):
+    text = (
+        BRIEF
+        + "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_batch1.tar\n"
+        + "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_SUBSETS.tar.gz\n"
+        + "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_extra.tgz\n"
+        + "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_notes.zip\n"
+        + "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_tables.txt.zip.gz\n"
+    )
+    t = fetch_files(text=text, filelist=filelist_ex("GSE24nnn", "GSE24080", FILELIST.replace("\n", "\r\n")))
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(t))
+    out = CliRunner().invoke(main, ["--json", "files", "geo:GSE24080", "--inventory"], catch_exceptions=False)
+    assert out.exit_code == 0, out.stderr
+    assert t.pending == []
+    by_name = {f["name"]: f for f in json.loads(out.stdout)["files"]}
+    assert list(by_name) == [
+        "GSE24080_series_matrix.txt.gz",
+        "GSE24080_clean.xls.gz",
+        "GSE24080_RAW.tar",
+        "GSE24080_batch1.tar",
+        "GSE24080_SUBSETS.tar.gz",
+        "GSE24080_extra.tgz",
+        "GSE24080_notes.zip",
+        "GSE24080_tables.txt.zip.gz",
+    ]
+    assert "inventory" not in by_name["GSE24080_series_matrix.txt.gz"]
+    assert "inventory" not in by_name["GSE24080_clean.xls.gz"]
+    assert "inventory" not in by_name["GSE24080_tables.txt.zip.gz"]
+    raw = by_name["GSE24080_RAW.tar"]
+    assert raw["size"] == 3595765760 and "verified" not in raw
+    assert raw["inventory"] == {
+        "source": "filelist.txt",
+        "members": [
+            {"name": "GSM592391.CEL.gz", "size": 9079448, "type": "CEL"},
+            {"name": "GSM592392.CEL.gz", "size": 9110000, "type": "CEL"},
+        ],
+    }
+    for other in ("GSE24080_batch1.tar", "GSE24080_SUBSETS.tar.gz", "GSE24080_extra.tgz", "GSE24080_notes.zip"):
+        assert by_name[other]["inventory"] == "unknown" and "size" not in by_name[other]
+
+
+def test_series_inventory_without_raw_tar_skips_filelist_request_and_marks_other_archives_unknown():
+    text = (
+        "!Series_geo_accession = GSE24080\n"
+        "!Series_platform_id = GPL570\n"
+        "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_SUBSETS.tar.gz\n"
+        "!Series_supplementary_file = ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE24nnn/GSE24080/suppl/GSE24080_clean.xls.gz\n"
+    )
+    t = fetch_files(text=text)
+    _, files = GEO.files(replay_client(t), Curie("geo", "GSE24080"), inventory=True)
+    assert t.pending == []
+    by_name = {f.name: f.as_dict() for f in files}
+    assert by_name["GSE24080_SUBSETS.tar.gz"]["inventory"] == "unknown"
+    assert "inventory" not in by_name["GSE24080_clean.xls.gz"]
+    assert "inventory" not in by_name["GSE24080_series_matrix.txt.gz"]
+
+
+def test_series_inventory_404_filelist_marks_raw_tar_unknown():
+    t = fetch_files(filelist=filelist_ex("GSE24nnn", "GSE24080", body="Not Found", status=404))
+    _, files = GEO.files(replay_client(t), Curie("geo", "GSE24080"), inventory=True)
+    assert t.pending == []
+    raw = next(f for f in files if f.name == "GSE24080_RAW.tar").as_dict()
+    assert raw["inventory"] == "unknown" and "size" not in raw and "verified" not in raw
+
+
+@pytest.mark.parametrize("status, body", [
+    (403, "Forbidden"),
+    (204, ""),
+    (200, ""),
+    (200, "<html>error</html>\n"),
+    (200, "#Archive/File\tName\tTime\tSize\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\tTAR\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nFile\tGSM1.CEL.gz\t01/17/2013\t10\tCEL\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE999_RAW.tar\t01/17/2013\t10\tTAR\nFile\tGSM1.CEL.gz\t01/17/2013\t10\tCEL\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\tTAR\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\tTAR\nFile\tGSM1.CEL.gz\t01/17/2013\t10\tCEL\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE24080_RAW.tar\t01/17/2013\t-1\tTAR\nFile\tGSM1.CEL.gz\t01/17/2013\t10\tCEL\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\tTAR\nFile\tGSM1.CEL.gz\t01/17/2013\tabc\tCEL\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\tTAR\nOther\tGSM1.CEL.gz\t01/17/2013\t10\tCEL\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\tTAR\nFile\t\t01/17/2013\t10\tCEL\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\tTAR\nFile\tGSM1.CEL.gz\t01/17/2013\t10\t\n"),
+    (200, "#Archive/File\tName\tTime\tSize\tType\nArchive\tGSE24080_RAW.tar\t01/17/2013\t10\tTAR\nFile\tGSM1.CEL.gz\t01/17/2013\t10\n"),
+])
+def test_series_inventory_malformed_or_error_filelist_is_upstream_error(status, body):
+    t = fetch_files(filelist=filelist_ex("GSE24nnn", "GSE24080", body=body, status=status))
+    with pytest.raises(QuarryError) as caught:
+        GEO.files(replay_client(t), Curie("geo", "GSE24080"), inventory=True)
+    assert caught.value.kind == "upstream_failed" and t.pending == []
+
+
+@pytest.mark.parametrize(("curie", "kind"), [
+    ("geo:GPL570", "unsupported_id"),
+    ("geo:GSM1", "unsupported_id"),
+    ("geo:GSE0", "malformed"),
+])
+def test_files_inventory_refuses_non_series_geo_ids_before_transport(monkeypatch, curie, kind):
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(ReplayTransport([])))
+    out = CliRunner().invoke(main, ["--json", "files", curie, "--inventory"], catch_exceptions=False)
+    assert out.exit_code == 1 and out.stdout == ""
+    assert json.loads(out.stderr)["error"]["kind"] == kind
+
+
+def test_files_inventory_with_file_glob_and_pretty_and_plan_with_matrix(monkeypatch):
+    t1 = fetch_files(filelist=filelist_ex("GSE24nnn", "GSE24080"))
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(t1))
+    out = CliRunner().invoke(main, ["--json", "files", "geo:GSE24080", "--inventory", "--file", "*.tar"], catch_exceptions=False)
+    assert out.exit_code == 0 and t1.pending == []
+    listed = json.loads(out.stdout)["files"]
+    assert [f["name"] for f in listed] == ["GSE24080_RAW.tar"]
+    assert len(listed[0]["inventory"]["members"]) == 2
+
+    t2 = fetch_files(filelist=filelist_ex("GSE24nnn", "GSE24080"))
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(t2))
+    pretty = CliRunner().invoke(main, ["files", "geo:GSE24080", "--inventory", "--pretty"], catch_exceptions=False)
+    assert pretty.exit_code == 0 and t2.pending == []
+    assert "  verified: head\n" in pretty.stdout
+    assert "  inventory (filelist.txt): 2 members\n    GSM592391.CEL.gz\t9079448\tCEL\n" in pretty.stdout
+
+    t3 = fetch_files()
+    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(t3))
+    plan_out = CliRunner().invoke(main, ["--json", "files", "geo:GSE24080", "--plan"], catch_exceptions=False)
+    assert plan_out.exit_code == 0 and t3.pending == []
+    plan = json.loads(plan_out.stdout)
+    assert [s["member"] for s in plan["seeds"]] == [
+        "GSE24080_series_matrix.txt.gz", "GSE24080_clean.xls.gz", "GSE24080_RAW.tar",
+    ]
+    assert any(q["method"] == "HEAD" and "GSE24080_series_matrix.txt.gz" in q["url"] for q in plan["native"])

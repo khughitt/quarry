@@ -183,14 +183,31 @@ for the available fields.
 
 ```sh
 uv run quarry files geo:GSE24080 --json
+uv run quarry files geo:GSE24080 --inventory --json
 uv run quarry files zenodo.record:21628233 --file "*.zip" --acquisition
 ```
 
 Plain listings retain available locations and metadata. Repeating `--file`
-widens the selection using case-sensitive file-name globs. An acquisition
-request chooses HTTPS before HTTP and fails if any selected file has no
-supported URL, duplicate names or an invalid URL/digest. An empty selection
-raises `no_files`. Only published SHA-256 values become `expected`.
+widens the selection using case-sensitive top-level file-name globs. For GEO
+series, `quarry files` always HEAD-verifies the series matrix file(s)
+constructed from `!Series_platform_id` (`GSE<n>_series_matrix.txt.gz` for one
+platform, `GSE<n>-GPL<m>_series_matrix.txt.gz` per platform otherwise) before
+listing supplementary files, failing with `upstream_failed` if platform IDs
+are absent or a constructed matrix returns 404.
+
+`--inventory` accepts one GEO series (`GSE`) and is refused on non-GEO or
+`GPL` accessions (`unsupported_id`). It cannot be combined with `--acquisition`
+or `--plan`. When `GSE<n>_RAW.tar` is listed, quarry reads `suppl/filelist.txt`
+and attaches nested member metadata (`name`, `size`, `type`) on that archive
+row (and populates its `size` if unset); other archive rows (`.tar`, `.tar.gz`,
+`.tgz`, `.zip`) and a missing `filelist.txt` (HTTP 404) are marked
+`inventory: "unknown"` rather than an empty list, while malformed `filelist.txt`
+bodies fail with `upstream_failed`. Archive members are never emitted as
+top-level files.
+
+An acquisition request chooses HTTPS before HTTP and fails if any selected file
+has no supported URL, duplicate names or an invalid URL/digest. An empty
+selection raises `no_files`. Only published SHA-256 values become `expected`.
 The consumer retrieves bytes and chooses retrieval bounds.
 
 ## Diagnose output and failures

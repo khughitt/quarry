@@ -157,3 +157,77 @@ def test_files_plan_preserves_selected_request(catalog, monkeypatch):
     plan = json.loads(out.stdout)
     assert plan["seeds"] == [{"url": A.urls[0], "member": A.name, "expected": "sha256:" + "ab" * 32}]
     assert plan["resource"] == "alpha" and plan["locator"] == "accession:alpha:GSE5"
+
+
+def test_file_verified_and_inventory_as_dict_and_excluded_from_acquisition():
+    from quarry.files import ArchiveInventory, InventoryMember
+
+    verified = File("m.txt.gz", urls=("https://example.org/m.txt.gz",), size=42,
+                    media_type="application/gzip", verified="head")
+    assert verified.as_dict() == {
+        "name": "m.txt.gz",
+        "urls": ["https://example.org/m.txt.gz"],
+        "size": 42,
+        "media_type": "application/gzip",
+        "verified": "head",
+    }
+    assert "verified" not in A.as_dict()
+
+    inv = ArchiveInventory(
+        source="filelist.txt",
+        members=(InventoryMember("GSM1.CEL.gz", 1024, "CEL"), InventoryMember("GSM2.CEL.gz", 2048, "CEL")),
+    )
+    archive = File("GSE1_RAW.tar", urls=("https://example.org/GSE1_RAW.tar",), size=3072, inventory=inv)
+    assert archive.as_dict()["inventory"] == {
+        "source": "filelist.txt",
+        "members": [
+            {"name": "GSM1.CEL.gz", "size": 1024, "type": "CEL"},
+            {"name": "GSM2.CEL.gz", "size": 2048, "type": "CEL"},
+        ],
+    }
+    unknown = File("GSE1_batch.tar", urls=("https://example.org/GSE1_batch.tar",), inventory="unknown")
+    assert unknown.as_dict()["inventory"] == "unknown"
+    assert "inventory" not in A.as_dict()
+
+    req = acquisition.build(RECORD, [verified, archive, unknown])
+    assert req["resources"] == [
+        {"name": "m.txt.gz", "url": "https://example.org/m.txt.gz"},
+        {"name": "GSE1_RAW.tar", "url": "https://example.org/GSE1_RAW.tar"},
+        {"name": "GSE1_batch.tar", "url": "https://example.org/GSE1_batch.tar"},
+    ]
+
+
+def test_pretty_files_renders_verified_and_inventory(catalog, monkeypatch):
+    from quarry.files import ArchiveInventory, InventoryMember
+
+    verified = File("m.txt.gz", urls=("https://example.org/m.txt.gz",), size=42, verified="head")
+    inv = ArchiveInventory(
+        source="filelist.txt",
+        members=(InventoryMember("GSM1.CEL.gz", 1024, "CEL"),),
+    )
+    archive = File("GSE1_RAW.tar", urls=("https://example.org/GSE1_RAW.tar",), size=3072, inventory=inv)
+    unknown = File("GSE1_other.zip", urls=("https://example.org/GSE1_other.zip",), inventory="unknown")
+    monkeypatch.setattr(fake_adapter, "FILES", [verified, archive, unknown])
+    out = CliRunner().invoke(main, ["files", "alpha:GSE5"], catch_exceptions=False)
+    assert out.exit_code == 0, out.stderr
+    assert out.stdout == (
+        "m.txt.gz\t42\thttps://example.org/m.txt.gz\n"
+        "  verified: head\n"
+        "GSE1_RAW.tar\t3072\thttps://example.org/GSE1_RAW.tar\n"
+        "  inventory (filelist.txt): 1 members\n"
+        "    GSM1.CEL.gz\t1024\tCEL\n"
+        "GSE1_other.zip\t-\thttps://example.org/GSE1_other.zip\n"
+        "  inventory: unknown\n"
+        "# 3 files\n"
+    )
+
+
+def test_files_inventory_refuses_non_geo_and_acquisition_or_plan(catalog):
+    out = invoke("files", "alpha:GSE5", "--inventory")
+    assert out.exit_code == 1 and out.stdout == ""
+    assert json.loads(out.stderr)["error"]["kind"] == "unsupported_id"
+
+    for flag in ("--acquisition", "--plan"):
+        bad = CliRunner().invoke(main, ["--json", "files", "alpha:GSE5", "--inventory", flag])
+        assert bad.exit_code == 2 and bad.stdout == ""
+        assert "--inventory" in bad.stderr

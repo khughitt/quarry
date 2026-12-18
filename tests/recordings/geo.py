@@ -9,6 +9,9 @@ MYELOMA = Query(phrases=("multiple myeloma",), filters={"organism": "ncbitaxon:9
                 since=date(2024, 1, 1), until=date(2024, 1, 31))
 UNKNOWN = Query(phrases=("qwzx myeloma zzq",))       # Entrez finds nothing and names the phrase in a warning
 GSE24080 = Curie("geo", "GSE24080")       # three papers, a SubSeries of GSE16716, two supplementary files, GPL570
+GSE312639 = Curie("geo", "GSE312639")     # two platforms (GPL19057, GPL24247), _RAW.tar with GSM members in filelist.txt
+GSE72625 = Curie("geo", "GSE72625")       # single platform (GPL10558), manifest-only _RAW.tar (GPL members only)
+GSE9782 = Curie("geo", "GSE9782")         # two platforms (GPL96, GPL97), no _RAW.tar (no filelist.txt request)
 GPL570 = Curie("geo", "GPL570")           # GDS .annot.gz + internal table (Affymetrix HG-U133 Plus 2.0)
 GPL1899 = Curie("geo", "GPL1899")         # non-GDS (esummary gds == "") platform that still publishes GPL1899.annot.gz
 GPL25249 = Curie("geo", "GPL25249")       # non-GDS custom-CDF microarray: 404 .annot.gz, suppl/* CDFs, internal table
@@ -33,6 +36,9 @@ SCENARIOS = {
     "search-unknown-phrase": lambda adapter, client: adapter.search(client, UNKNOWN),
     "show-gse24080": lambda adapter, client: adapter.show(client, GSE24080),
     "files-gse24080": lambda adapter, client: adapter.files(client, GSE24080),
+    "files-gse312639-inventory": lambda adapter, client: adapter.files(client, GSE312639, inventory=True),
+    "files-gse72625-inventory": lambda adapter, client: adapter.files(client, GSE72625, inventory=True),
+    "files-gse9782-inventory": lambda adapter, client: adapter.files(client, GSE9782, inventory=True),
     "show-gpl570": lambda adapter, client: adapter.show(client, GPL570),
     "files-gpl570": lambda adapter, client: adapter.files(client, GPL570),
     "files-gpl1899": lambda adapter, client: adapter.files(client, GPL1899),

@@ -171,8 +171,16 @@ def _pretty_files(listed: list[files_mod.File]) -> str:
     lines = []
     for f in listed:
         lines.append(f"{f.name}\t{f.size if f.size is not None else '-'}\t{f.urls[0] if f.urls else '-'}")
+        if f.verified is not None:
+            lines.append(f"  verified: {f.verified}")
         if f.license is not None:
             lines.append(f"  license: {f.license}")
+        if f.inventory is not None:
+            if isinstance(f.inventory, str):
+                lines.append(f"  inventory: {f.inventory}")
+            else:
+                lines.append(f"  inventory ({f.inventory.source}): {len(f.inventory.members)} members")
+                lines.extend(f"    {m.name}\t{m.size}\t{m.type}" for m in f.inventory.members)
     return "\n".join([*lines, f"# {len(listed)} files"])
 
 
@@ -182,18 +190,26 @@ def _pretty_files(listed: list[files_mod.File]) -> str:
 @click.option("--file", "globs", multiple=True, help="Only files whose name matches this glob; repeatable, widening.")
 @click.option("--acquisition", "as_request", is_flag=True, help="Emit a request for a consumer to retrieve the selected files.")
 @click.option("--plan", is_flag=True, help="Emit a static acquisition plan.")
+@click.option("--inventory", is_flag=True, help="Report archive members for a GEO series from suppl/filelist.txt.")
 @click.pass_context
 @reports_errors
-def files_command(ctx: click.Context, curie: str, globs: tuple[str, ...], as_request: bool, plan: bool) -> None:
+def files_command(ctx: click.Context, curie: str, globs: tuple[str, ...], as_request: bool, plan: bool, inventory: bool) -> None:
     """List a record's files, or the acquisition request the kernel takes for them."""
     if plan and as_request:
-        raise click.UsageError("choose one acquisition output")
+        raise click.UsageError("choose one acquisition output", ctx)
+    if inventory and (as_request or plan):
+        raise click.UsageError("--inventory cannot be combined with --acquisition or --plan", ctx)
     env = context.open_env()
     parsed, owner = _owned(env, curie)
+    if inventory and owner.id != "geo":
+        raise QuarryError("unsupported_id", f"{parsed}: --inventory needs a GEO series (GSE)")
     with context.make_client(state(ctx).trace) as client:
         if plan:
             client.lookup_queries = []
-        record, listed = adapter_base.make(owner).files(client, parsed)
+        if inventory:
+            record, listed = geo.make(owner).files(client, parsed, inventory=True)
+        else:
+            record, listed = adapter_base.make(owner).files(client, parsed)
     listed = files_mod.select(listed, globs)
     if as_request or plan:
         request = acquisition.build(record, listed)
