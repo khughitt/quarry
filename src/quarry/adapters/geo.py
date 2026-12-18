@@ -189,6 +189,21 @@ def _parse_miniml(xml_text: str, expected_acc: str) -> tuple[ET.Element, str | N
     return platform, taxon, manufacturer
 
 
+def _has_internal_table(platform: ET.Element, expected_acc: str) -> bool:
+    current = platform
+    for tag in ("Data-Table", "Internal-Data"):
+        children = [c for c in current if _local(c.tag) == tag]
+        if len(children) == 0:
+            return False
+        if len(children) > 1:
+            raise UpstreamError(f"geo miniml {expected_acc}: multiple {tag} elements")
+        current = children[0]
+    raw_rows = current.attrib.get("rows")
+    if raw_rows is None or not raw_rows.strip().isascii() or not raw_rows.strip().isdigit():
+        raise UpstreamError(f"geo miniml {expected_acc}: malformed Internal-Data rows {raw_rows!r}")
+    return int(raw_rows.strip()) > 0
+
+
 def _sample_headers(text: str, series: str) -> Iterator[tuple[str, dict[str, list[str]]]]:
     seen: set[str] = set()
     sample = None
@@ -413,25 +428,14 @@ class Geo:
                 raise UpstreamError(f"geo miniml: unreadable supplementary file name in {url}")
             files.append(File(name=basename, urls=(f"https://ftp.ncbi.nlm.nih.gov/{rel_path}", url)))
 
-        data_tables = [c for c in platform if _local(c.tag) == "Data-Table"]
-        if len(data_tables) > 1:
-            raise UpstreamError(f"geo miniml {curie.local}: multiple Data-Table elements")
-        if data_tables:
-            internals = [c for c in data_tables[0] if _local(c.tag) == "Internal-Data"]
-            if len(internals) > 1:
-                raise UpstreamError(f"geo miniml {curie.local}: multiple Internal-Data elements")
-            if internals:
-                raw_rows = internals[0].attrib.get("rows")
-                if raw_rows is None or not raw_rows.strip().isascii() or not raw_rows.strip().isdigit():
-                    raise UpstreamError(f"geo miniml {curie.local}: malformed Internal-Data rows {raw_rows!r}")
-                if int(raw_rows.strip()) > 0:
-                    files.append(
-                        File(
-                            name=f"{curie.local}.soft",
-                            urls=(f"{self.web.url.rstrip('/')}/acc.cgi?acc={curie.local}&targ=self&form=text&view=data",),
-                            media_type="text/plain",
-                        )
-                    )
+        if _has_internal_table(platform, curie.local):
+            files.append(
+                File(
+                    name=f"{curie.local}.soft",
+                    urls=(f"{self.web.url.rstrip('/')}/acc.cgi?acc={curie.local}&targ=self&form=text&view=data",),
+                    media_type="text/plain",
+                )
+            )
 
         seen_names: set[str] = set()
         for f in files:

@@ -774,6 +774,43 @@ def test_files_gpl_malformed_content_length_supplementary_or_internal_rows_is_up
         assert caught.value.kind == "upstream_failed" and t_rows.pending == []
 
 
+def test_files_gpl_duplicate_data_table_or_internal_data_is_upstream_error():
+    for xml_dup, expected_detail in (
+        (
+            '<MINiML xmlns="http://www.ncbi.nlm.nih.gov/geo/info/MINiML">'
+            '<Platform iid="GPL570"><Accession>GPL570</Accession>'
+            '<Data-Table><Internal-Data rows="20">x</Internal-Data></Data-Table>'
+            '<Data-Table></Data-Table></Platform></MINiML>',
+            "geo miniml GPL570: multiple Data-Table elements",
+        ),
+        (
+            '<MINiML><Platform iid="GPL570"><Accession>GPL570</Accession>'
+            '<Data-Table></Data-Table>'
+            '<Data-Table><Internal-Data rows="20">x</Internal-Data></Data-Table></Platform></MINiML>',
+            "geo miniml GPL570: multiple Data-Table elements",
+        ),
+        (
+            '<MINiML xmlns="http://www.ncbi.nlm.nih.gov/geo/info/MINiML">'
+            '<Platform iid="GPL570"><Accession>GPL570</Accession>'
+            '<Data-Table><Internal-Data rows="20">x</Internal-Data>'
+            '<Internal-Data rows="0"></Internal-Data></Data-Table></Platform></MINiML>',
+            "geo miniml GPL570: multiple Internal-Data elements",
+        ),
+        (
+            '<MINiML><Platform iid="GPL570"><Accession>GPL570</Accession>'
+            '<Data-Table><Internal-Data rows="0"></Internal-Data>'
+            '<Internal-Data rows="20">x</Internal-Data></Data-Table></Platform></MINiML>',
+            "geo miniml GPL570: multiple Internal-Data elements",
+        ),
+    ):
+        t_dup = _make_gpl570_transport(xml_text=xml_dup, status=404, content_length=None)
+        with pytest.raises(QuarryError) as caught:
+            GEO.files(replay_client(t_dup), Curie("geo", "GPL570"))
+        assert caught.value.kind == "upstream_failed"
+        assert caught.value.detail == expected_detail
+        assert t_dup.pending == []
+
+
 SAMPLE_METADATA = """^SAMPLE = GSM1
 !Sample_geo_accession = GSM1
 !Sample_title = ignored sample title
