@@ -444,6 +444,19 @@ def annot_head_ex(subdir: str, acc: str, status: int = 200, content_length: str 
     )
 
 
+def _make_gpl570_transport(
+    *,
+    xml_text: str = GPL_MINIML,
+    status: int = 200,
+    content_length: str | None = "21254875",
+) -> ReplayTransport:
+    return ReplayTransport([
+        esummary_one_ex("100000570", GPL_SUMMARY),
+        miniml_ex("GPL570", xml_text),
+        annot_head_ex("GPLnnn", "GPL570", status=status, content_length=content_length),
+    ])
+
+
 @pytest.mark.parametrize(
     "local, expected_kind",
     [
@@ -636,14 +649,9 @@ def test_native_search_emits_gse_and_gpl_and_refuses_gsm_and_gds():
 
 def test_files_gpl_orders_annot_suppl_and_internal_soft_and_supports_acquisition_globs(monkeypatch):
     # 1. GPL570 (n < 1000 -> GPLnnn): annot.gz HTTP 200 + NONE suppl + Internal-Data rows="20" -> [GPL570.annot.gz, GPL570.soft]
-    def make_gpl570_transport(content_length: str | None = "21254875"):
-        return ReplayTransport([
-            esummary_one_ex("100000570", GPL_SUMMARY),
-            miniml_ex("GPL570", GPL_MINIML),
-            annot_head_ex("GPLnnn", "GPL570", status=200, content_length=content_length),
-        ])
-
-    rec, listed = GEO.files(replay_client(make_gpl570_transport()), Curie("geo", "GPL570"))
+    t_570 = _make_gpl570_transport()
+    rec, listed = GEO.files(replay_client(t_570), Curie("geo", "GPL570"))
+    assert t_570.pending == []
     assert rec.id == "geo:GPL570" and rec.kind == "record"
     assert [f.as_dict() for f in listed] == [
         {
@@ -664,21 +672,31 @@ def test_files_gpl_orders_annot_suppl_and_internal_soft_and_supports_acquisition
     assert all("_family" not in u for f in listed for u in f.urls)
 
     # Absent Content-Length omits size cleanly
-    _, listed_no_len = GEO.files(replay_client(make_gpl570_transport(content_length=None)), Curie("geo", "GPL570"))
+    t_no_len = _make_gpl570_transport(content_length=None)
+    _, listed_no_len = GEO.files(replay_client(t_no_len), Curie("geo", "GPL570"))
+    assert t_no_len.pending == []
     assert listed_no_len[0].name == "GPL570.annot.gz" and listed_no_len[0].size is None
 
     # CLI --acquisition and --file globs
-    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(make_gpl570_transport()))
+    cli_transports: list[ReplayTransport] = []
+
+    def make_cli_client(trace):
+        transport = _make_gpl570_transport()
+        cli_transports.append(transport)
+        return replay_client(transport)
+
+    monkeypatch.setattr(context, "make_client", make_cli_client)
     out_all = CliRunner().invoke(main, ["--json", "files", "geo:GPL570", "--acquisition"], catch_exceptions=False)
     req_all = json.loads(out_all.stdout)
     assert out_all.exit_code == 0 and req_all["locator"] == "accession:geo:GPL570"
     assert [r["name"] for r in req_all["resources"]] == ["GPL570.annot.gz", "GPL570.soft"]
 
-    monkeypatch.setattr(context, "make_client", lambda trace: replay_client(make_gpl570_transport()))
     out_annot = CliRunner().invoke(main, ["--json", "files", "geo:GPL570", "--file", "*.annot.gz", "--acquisition"], catch_exceptions=False)
+    assert out_annot.exit_code == 0
     assert [r["url"] for r in json.loads(out_annot.stdout)["resources"]] == [
         "https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPLnnn/GPL570/annot/GPL570.annot.gz"
     ]
+    assert len(cli_transports) == 2 and all(t.pending == [] for t in cli_transports)
 
     # 2. GPL25249 (n >= 1000 -> GPL25nnn): annot.gz HTTP 404 + suppl/* + Internal-Data rows="20"
     gpl25249_sum = {**GPL_SUMMARY, "uid": "100025249", "accession": "GPL25249", "relations": []}
@@ -726,14 +744,10 @@ def test_files_gpl_orders_annot_suppl_and_internal_soft_and_supports_acquisition
 
 def test_files_gpl_malformed_content_length_supplementary_or_internal_rows_is_upstream_error():
     for bad_len in ("", "   ", "-1", "abc", "12.5"):
-        t = ReplayTransport([
-            esummary_one_ex("100000570", GPL_SUMMARY),
-            miniml_ex("GPL570", GPL_MINIML),
-            annot_head_ex("GPLnnn", "GPL570", status=200, content_length=bad_len),
-        ])
+        t = _make_gpl570_transport(status=200, content_length=bad_len)
         with pytest.raises(QuarryError) as caught:
             GEO.files(replay_client(t), Curie("geo", "GPL570"))
-        assert caught.value.kind == "upstream_failed"
+        assert caught.value.kind == "upstream_failed" and t.pending == []
 
     for bad_suppl in (
         "<Supplementary-Data></Supplementary-Data>",
@@ -746,26 +760,18 @@ def test_files_gpl_malformed_content_length_supplementary_or_internal_rows_is_up
             f'<MINiML><Platform iid="GPL570"><Accession>GPL570</Accession>{bad_suppl}'
             '<Data-Table><Internal-Data rows="20">x</Internal-Data></Data-Table></Platform></MINiML>'
         )
-        t_sup = ReplayTransport([
-            esummary_one_ex("100000570", GPL_SUMMARY),
-            miniml_ex("GPL570", xml_bad_suppl),
-            annot_head_ex("GPLnnn", "GPL570", status=404, content_length=None),
-        ])
+        t_sup = _make_gpl570_transport(xml_text=xml_bad_suppl, status=404, content_length=None)
         with pytest.raises(QuarryError) as caught:
             GEO.files(replay_client(t_sup), Curie("geo", "GPL570"))
-        assert caught.value.kind == "upstream_failed"
+        assert caught.value.kind == "upstream_failed" and t_sup.pending == []
 
     for bad_rows in ("<Internal-Data>x</Internal-Data>", '<Internal-Data rows="">x</Internal-Data>',
                      '<Internal-Data rows="-1">x</Internal-Data>', '<Internal-Data rows="many">x</Internal-Data>'):
         xml_bad_rows = f'<MINiML><Platform iid="GPL570"><Accession>GPL570</Accession><Data-Table>{bad_rows}</Data-Table></Platform></MINiML>'
-        t_rows = ReplayTransport([
-            esummary_one_ex("100000570", GPL_SUMMARY),
-            miniml_ex("GPL570", xml_bad_rows),
-            annot_head_ex("GPLnnn", "GPL570", status=404, content_length=None),
-        ])
+        t_rows = _make_gpl570_transport(xml_text=xml_bad_rows, status=404, content_length=None)
         with pytest.raises(QuarryError) as caught:
             GEO.files(replay_client(t_rows), Curie("geo", "GPL570"))
-        assert caught.value.kind == "upstream_failed"
+        assert caught.value.kind == "upstream_failed" and t_rows.pending == []
 
 
 SAMPLE_METADATA = """^SAMPLE = GSM1
