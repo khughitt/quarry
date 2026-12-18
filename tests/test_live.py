@@ -575,18 +575,13 @@ def test_geo_platform_ftp_probe_is_head_only_with_content_length_offline():
     live.PROBES[("geo", ftp_url)](adapter, replay_client(ok_t))
     assert ok_t.pending == []
 
-    empty_len_t = ReplayTransport([
-        exchange("HEAD", head_url, status=200, body="", content_type="application/x-gzip",
-                 headers={"content-length": ""}),
-    ])
-    with pytest.raises(QuarryError) as caught:
-        live.PROBES[("geo", ftp_url)](adapter, replay_client(empty_len_t))
-    assert caught.value.kind == "upstream_failed"
-
-    missing_len_t = ReplayTransport([
-        exchange("HEAD", head_url, status=200, body="", content_type="application/x-gzip"),
-    ])
-    with pytest.raises(QuarryError) as caught:
-        live.PROBES[("geo", ftp_url)](adapter, replay_client(missing_len_t))
-    assert caught.value.kind == "upstream_failed"
+    for headers in ({"content-length": ""}, {}):
+        bad_t = ReplayTransport([
+            exchange("HEAD", head_url, status=200, body="", content_type="application/x-gzip",
+                     headers=headers),
+        ])
+        with pytest.raises(QuarryError) as caught:
+            live.PROBES[("geo", ftp_url)](adapter, replay_client(bad_t))
+        assert caught.value.kind == "upstream_failed", f"expected upstream_failed for headers={headers!r}"
+        assert bad_t.pending == [], f"expected HEAD exchange consumed for headers={headers!r}"
 
