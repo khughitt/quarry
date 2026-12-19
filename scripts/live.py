@@ -1,5 +1,6 @@
-"""Live checks: `just live` makes the smallest real request on every catalog route and
-reports each one. Opt-in and never part of a test run; it reports, it does not gate."""
+"""Live checks: `just live [resource ...]` makes the smallest real request on each
+selected catalog route (all routes by default) and streams each outcome as it finishes.
+Opt-in and never part of a test run; it reports, it does not gate."""
 import importlib
 import importlib.util
 import json
@@ -7,7 +8,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -389,10 +390,33 @@ PROBES: dict[tuple[str, str], Probe] = {
 }
 
 
-def run(catalog, client: Client, probes: dict[tuple[str, str], Probe]) -> list[tuple[str, str, str]]:
-    """One (resource, route url, "ok" | "<kind>: <detail>") per route; every probe runs."""
+def _select_resources(catalog, resources: Sequence[str] | None = None) -> list:
+    if not resources:
+        return list(catalog.resources.values())
+    unknown = list(dict.fromkeys(r for r in resources if r not in catalog.resources))
+    if unknown:
+        formatted = ", ".join(repr(r) if not r or r.strip() != r else r for r in unknown)
+        raise QuarryError("unknown_resource", f"unknown resource(s): {formatted}")
+    wanted = frozenset(resources)
+    return [resource for resource in catalog.resources.values() if resource.id in wanted]
+
+
+def _format_outcome(resource: str, url: str, outcome: str) -> str:
+    return f"ok\t{resource}\t{url}" if outcome == "ok" else f"failed\t{resource}\t{url}\t{outcome}"
+
+
+def run(
+    catalog,
+    client: Client,
+    probes: dict[tuple[str, str], Probe],
+    *,
+    resources: Sequence[str] | None = None,
+    on_result: Callable[[str, str, str], None] | None = None,
+) -> list[tuple[str, str, str]]:
+    """One (resource, route url, "ok" | "<kind>: <detail>") per selected route; every selected probe runs."""
+    selected = _select_resources(catalog, resources)
     results = []
-    for resource in catalog.resources.values():
+    for resource in selected:
         for route in resource.routes:
             try:
                 adapter = resource if resource.adapter is None else base.make(resource)
@@ -402,17 +426,29 @@ def run(catalog, client: Client, probes: dict[tuple[str, str], Probe]) -> list[t
                 outcome = f"{exc.kind}: {exc.detail}"
             except Exception as exc:  # a reporting harness: one broken adapter must not hide the other routes
                 outcome = f"{type(exc).__name__}: {exc}"
-            results.append((resource.id, route.url, outcome))
+            entry = (resource.id, route.url, outcome)
+            results.append(entry)
+            if on_result is not None:
+                on_result(*entry)
     return results
 
 
-def main() -> int:
+def main(argv: Sequence[str] = ()) -> int:
+    catalog = catalog_mod.load()
+    selected_args = tuple(argv)
+    try:
+        _select_resources(catalog, selected_args)
+    except QuarryError as exc:
+        print(exc.detail, file=sys.stderr, flush=True)
+        return 2
+
+    def emit(resource: str, url: str, outcome: str) -> None:
+        print(_format_outcome(resource, url, outcome), flush=True)
+
     with Client() as client:
-        results = run(catalog_mod.load(), client, PROBES)
-    for resource, url, outcome in results:
-        print(f"ok\t{resource}\t{url}" if outcome == "ok" else f"failed\t{resource}\t{url}\t{outcome}")
+        results = run(catalog, client, PROBES, resources=selected_args, on_result=emit)
     return 1 if any(outcome != "ok" for *_, outcome in results) else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

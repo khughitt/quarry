@@ -1,9 +1,21 @@
 """The live probes' bookkeeping, with fake probes: no network."""
+import io
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+
+import httpx
 import pytest
 
 from quarry import catalog as catalog_mod
 from quarry.errors import QuarryError
 from scripts import live
+
+REPO = Path(__file__).resolve().parents[1]
 
 
 def test_every_route_has_a_probe():
@@ -17,12 +29,22 @@ class Route:
 
 
 class Resource:
-    def __init__(self, id, url, adapter="fake"):
-        self.id, self.routes, self.adapter = id, [Route(url)], adapter
+    def __init__(self, id, url, adapter="fake", urls=None):
+        self.id = id
+        self.routes = [Route(u) for u in (urls if urls is not None else [url])]
+        self.adapter = adapter
 
 
 class Catalog:
     resources = {"a": Resource("a", "https://a"), "b": Resource("b", "https://b")}
+
+
+class MultiRouteCatalog:
+    resources = {
+        "a": Resource("a", None, urls=["https://a/1", "https://a/2"]),
+        "b": Resource("b", "https://b"),
+        "c": Resource("c", "https://c"),
+    }
 
 
 def ok(adapter, client):
@@ -33,8 +55,8 @@ def boom(adapter, client):
     raise QuarryError("upstream_failed", "x")
 
 
-def fake_run(monkeypatch, probes):
-    monkeypatch.setattr(live.catalog_mod, "load", lambda: Catalog)
+def fake_run(monkeypatch, probes, catalog=Catalog):
+    monkeypatch.setattr(live.catalog_mod, "load", lambda: catalog)
     monkeypatch.setattr(live.base, "make", lambda resource: object())
     monkeypatch.setattr(live, "PROBES", probes)
 
@@ -53,6 +75,216 @@ def test_main_exit_status(capsys, monkeypatch):
     fake_run(monkeypatch, {("a", "https://a"): ok, ("b", "https://b"): ok})
     assert live.main() == 0
     assert "failed" not in capsys.readouterr().out
+
+
+def test_main_filters_deduplicates_and_keeps_catalog_order(capsys, monkeypatch):
+    ran = []
+
+    def record(name):
+        def probe(adapter, client):
+            ran.append(name)
+        return probe
+
+    probes = {
+        ("a", "https://a/1"): record("a/1"),
+        ("a", "https://a/2"): record("a/2"),
+        ("b", "https://b"): boom,
+        ("c", "https://c"): record("c"),
+    }
+    fake_run(monkeypatch, probes, catalog=MultiRouteCatalog)
+
+    # Single resource runs only its routes and skips unselected failing resource b
+    assert live.main(["a"]) == 0
+    assert ran == ["a/1", "a/2"]
+    assert capsys.readouterr().out == "ok\ta\thttps://a/1\nok\ta\thttps://a/2\n"
+
+    # Multiple resources with reverse order and duplicates run once each in catalog order
+    ran.clear()
+    assert live.main(["c", "a", "c"]) == 0
+    assert ran == ["a/1", "a/2", "c"]
+    assert capsys.readouterr().out == "ok\ta\thttps://a/1\nok\ta\thttps://a/2\nok\tc\thttps://c\n"
+
+    # Selected failing route exits 1 while still running remaining selected routes
+    ran.clear()
+    assert live.main(["c", "b"]) == 1
+    assert ran == ["c"]
+    assert capsys.readouterr().out == "failed\tb\thttps://b\tupstream_failed: x\nok\tc\thttps://c\n"
+
+
+def test_main_rejects_invalid_selectors_before_any_probe(capsys, monkeypatch):
+    ran = []
+
+    def must_not_run(adapter, client):
+        ran.append("ran")
+
+    class MustNotOpenClient:
+        def __init__(self, *args, **kwargs):
+            raise AssertionError("Client must not be constructed for invalid selectors")
+
+    fake_run(
+        monkeypatch,
+        {("a", "https://a"): must_not_run, ("b", "https://b"): must_not_run},
+    )
+    monkeypatch.setattr(live, "Client", MustNotOpenClient)
+
+    code = live.main(["a", "missing", "bad", "missing", ""])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert ran == []
+    assert captured.out == ""
+    assert "missing" in captured.err and "bad" in captured.err and "''" in captured.err
+    assert captured.err.count("missing") == 1
+
+
+def test_run_rejects_invalid_selector_before_probing(monkeypatch):
+    ran = []
+    monkeypatch.setattr(live.base, "make", lambda resource: object())
+    probes = {("a", "https://a"): lambda a, c: ran.append("a"), ("b", "https://b"): ok}
+    with pytest.raises(QuarryError) as caught:
+        live.run(Catalog, None, probes, resources=["a", "nope"])
+    assert caught.value.kind == "unknown_resource" and "nope" in caught.value.detail
+    assert ran == []
+
+
+def test_main_streams_and_flushes_each_outcome_before_next_probe(monkeypatch):
+    class TrackingStdout(io.StringIO):
+        def __init__(self):
+            super().__init__()
+            self.flushed: list[str] = []
+
+        def flush(self):
+            super().flush()
+            self.flushed.append(self.getvalue())
+
+    stream = TrackingStdout()
+    seen_before_second = []
+    seen_before_third = []
+
+    def probe_a1(adapter, client):
+        return None
+
+    def probe_a2(adapter, client):
+        seen_before_second.append(list(stream.flushed))
+        raise QuarryError("upstream_failed", "boom")
+
+    def probe_b(adapter, client):
+        seen_before_third.append(list(stream.flushed))
+
+    probes = {
+        ("a", "https://a/1"): probe_a1,
+        ("a", "https://a/2"): probe_a2,
+        ("b", "https://b"): probe_b,
+        ("c", "https://c"): ok,
+    }
+    fake_run(monkeypatch, probes, catalog=MultiRouteCatalog)
+    monkeypatch.setattr(live.sys, "stdout", stream)
+
+    assert live.main(["a", "b"]) == 1
+    assert seen_before_second == [["ok\ta\thttps://a/1\n"]]
+    assert seen_before_third == [[
+        "ok\ta\thttps://a/1\n",
+        "ok\ta\thttps://a/1\nfailed\ta\thttps://a/2\tupstream_failed: boom\n",
+    ]]
+    assert stream.flushed[-1] == (
+        "ok\ta\thttps://a/1\n"
+        "failed\ta\thttps://a/2\tupstream_failed: boom\n"
+        "ok\tb\thttps://b\n"
+    )
+
+
+def test_just_live_forwards_optional_resource_arguments_offline(tmp_path):
+    repo = tmp_path / "repo"
+    bin_dir = tmp_path / "bin"
+    home = tmp_path / "home"
+    config = tmp_path / "config"
+    data = tmp_path / "data"
+    cache = tmp_path / "cache"
+    tmp_dir = tmp_path / "tmp"
+    for directory in (repo, bin_dir, home, config, data, cache, tmp_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+
+    uv_stub = bin_dir / "uv"
+    uv_stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "with (Path.cwd() / 'uv_calls.jsonl').open('a', encoding='utf-8') as f:\n"
+        "    f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "sys.exit(int(os.environ.get('STUB_EXIT', '0')))\n",
+        encoding="utf-8",
+    )
+    uv_stub.chmod(0o755)
+
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+        "HOME": str(home),
+        "XDG_CONFIG_HOME": str(config),
+        "XDG_DATA_HOME": str(data),
+        "XDG_CACHE_HOME": str(cache),
+        "TMPDIR": str(tmp_dir),
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "LC_ALL": os.environ.get("LC_ALL", "C.UTF-8"),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "Test User",
+        "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test User",
+        "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "TT_LOG": str(data / "ops" / "runs.jsonl"),
+    }
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=env, check=True)
+    top = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--show-toplevel"],
+        env=env, check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    git_dir = Path(subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"],
+        env=env, check=True, capture_output=True, text=True,
+    ).stdout.strip()).resolve()
+    index_path = Path(subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--git-path", "index"],
+        env=env, check=True, capture_output=True, text=True,
+    ).stdout.strip()).resolve()
+    assert Path(top).resolve() == repo.resolve()
+    assert git_dir.is_relative_to(repo.resolve())
+    assert index_path.is_relative_to(repo.resolve())
+
+    (repo / "tools").mkdir()
+    shutil.copy2(REPO / "justfile", repo / "justfile")
+    shutil.copy2(REPO / "tools" / "tt", repo / "tools" / "tt")
+
+    for args in ([], ["geo"], ["geo", "jsoc"]):
+        res = subprocess.run(["just", "live", *args], cwd=repo, env=env, capture_output=True, text=True, check=False)
+        assert res.returncode == 0, res.stderr
+
+    calls = [json.loads(line) for line in (repo / "uv_calls.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert calls == [
+        ["run", "python", "scripts/live.py"],
+        ["run", "python", "scripts/live.py", "geo"],
+        ["run", "python", "scripts/live.py", "geo", "jsoc"],
+    ]
+
+    # Propagates non-zero exit code from scripts/live.py
+    fail_env = dict(env)
+    fail_env["STUB_EXIT"] = "2"
+    res_fail = subprocess.run(["just", "live", "nope"], cwd=repo, env=fail_env, capture_output=True, text=True, check=False)
+    assert res_fail.returncode == 2
+
+
+def test_live_script_entrypoint_rejects_unknown_resource_offline(capsys, monkeypatch):
+    def forbid_network(*args, **kwargs):
+        raise AssertionError("network must not be contacted during offline entrypoint check")
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", forbid_network)
+    monkeypatch.setattr(sys, "argv", [str(REPO / "scripts" / "live.py"), "not-a-resource"])
+
+    with pytest.raises(SystemExit) as caught:
+        runpy.run_path(str(REPO / "scripts" / "live.py"), run_name="__main__")
+
+    captured = capsys.readouterr()
+    assert caught.value.code == 2
+    assert captured.out == ""
+    assert "not-a-resource" in captured.err
 
 
 def test_run_continues_after_an_unexpected_exception(monkeypatch):

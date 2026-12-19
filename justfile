@@ -196,7 +196,8 @@ hook-pre-push-fast:
 record resource *scenarios:
     {{tt}} record -- uv run python scripts/record.py "$@"
 
-# Probe every catalog route with its smallest real request and report each one. Contacts
-# the live services; opt-in, never part of `test`.
-live:
-    {{tt}} live -- uv run python scripts/live.py
+# Probe catalog routes (all by default, or only the named resource IDs) with their
+# smallest real request and stream each outcome as it finishes. Contacts the live
+# services; opt-in, never part of `test`.
+live *resources:
+    {{tt}} live -- uv run python scripts/live.py "$@"
