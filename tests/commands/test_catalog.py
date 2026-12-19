@@ -81,7 +81,9 @@ def test_check_reports_findings(make_catalog):
     assert out.exit_code == 1
     assert [f["kind"] for f in json.loads(out.stdout)["findings"]] == ["missing_resource"]
     other = invoke("--json", "domains", "list")   # every other command refuses an invalid catalog
-    assert other.exit_code == 1 and json.loads(other.stderr)["error"]["kind"] == "catalog_invalid"
+    assert other.exit_code == 1
+    error = json.loads(other.stderr)["error"]
+    assert error["kind"] == "catalog_invalid" and "(run `quarry check`)" in error["detail"]
 
 
 def test_root_config_option_sets_the_domain(tmp_path):
@@ -155,10 +157,38 @@ def test_check_reports_malformed_catalog(make_catalog):
     (root / 'resources' / 'alpha.toml').write_text('id = [\n')
     out = invoke('--json', 'check')
     assert out.exit_code == 1 and out.stderr == ''
-    assert json.loads(out.stdout)['findings'][0]['kind'] == 'catalog_invalid'
+    finding = json.loads(out.stdout)['findings'][0]
+    assert finding['kind'] == 'catalog_invalid' and 'quarry check' not in finding['detail']
     out = invoke('--json', 'domains', 'list')
     assert out.exit_code == 1 and out.stdout == ''
-    assert json.loads(out.stderr)['error']['kind'] == 'catalog_invalid'
+    error = json.loads(out.stderr)['error']
+    assert error['kind'] == 'catalog_invalid'
+    assert 'resources/alpha.toml' in error['detail'] and '(run `quarry check`)' in error['detail']
+
+
+def test_load_refusals_point_at_quarry_check_across_catalog_commands(make_catalog):
+    root = make_catalog({'alpha': ALPHA}, ['alpha'], [])
+    biology = root / 'domains' / 'biology.toml'
+    biology.write_text(biology.read_text() + 'unexpected = "x"\n')
+
+    check_out = invoke('--json', 'check')
+    assert check_out.exit_code == 1 and check_out.stderr == ''
+    finding = json.loads(check_out.stdout)['findings'][0]
+    assert finding['kind'] == 'catalog_invalid'
+    assert "domains/biology.toml: unknown keys ['unexpected']" in finding['detail']
+    assert 'quarry check' not in finding['detail']
+
+    for cmd in (('--json', 'domains', 'list'), ('--json', 'resources', 'list')):
+        out = invoke(*cmd)
+        assert out.exit_code == 1 and out.stdout == ''
+        error = json.loads(out.stderr)['error']
+        assert error['kind'] == 'catalog_invalid'
+        assert "domains/biology.toml: unknown keys ['unexpected']" in error['detail']
+        assert '(run `quarry check`)' in error['detail']
+
+    pretty = invoke('domains', 'list', '--pretty')
+    assert pretty.exit_code == 1 and pretty.stdout == ''
+    assert '(run `quarry check`)' in pretty.stderr
 
 
 @pytest.mark.parametrize("place", ["root", "group", "leaf"])
