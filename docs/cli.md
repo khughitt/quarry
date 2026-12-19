@@ -2,9 +2,11 @@
 
 Type: guide; document types 1. This covers the CLI's catalog, query,
 identifier, term and file workflows. The [JSON model](output.md) defines
-outputs, and the [literature guide](literature.md) covers publication-specific
-metadata. [Setup](../README.md#setup) and [developer checks](../AGENTS.md#gates)
-describe the checkout and maintenance routes.
+general CLI outputs, the [acquisition reference](acquisition.md) defines
+static and traversal plans and the `quarry-successors-v1` protocol, and the
+[literature guide](literature.md) covers publication-specific metadata.
+[Setup](../README.md#setup) and [developer checks](../AGENTS.md#gates) describe
+the checkout and maintenance routes.
 
 ## Discover resources and select a domain
 
@@ -250,4 +252,6 @@ selects advertised years, months and matching granules. SILSO takes expected
 file digests from the held manifest. BioStudies walks public ArrayExpress
 studies indexed under the exact `Homo sapiens` facet, with a numbered count
 request before and after the cursor walk. Keep the producing Quarry revision
-so science can use the same adapter to check a sealed set offline.
+so science can use the same adapter to check a sealed set offline. See the
+[acquisition reference](acquisition.md) for the plan schemas,
+`quarry-successors-v1` exchange and failure/drift rules.

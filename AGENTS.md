@@ -67,7 +67,9 @@ responses through `just record <resource>`, add a smallest probe in
 `scripts/live.py`, and use `uv run quarry skills build` to regenerate resource
 notes. Handwritten skill guidance lives outside the marked regions.
 The [CLI guide](docs/cli.md) covers workflows, the [JSON model](docs/output.md)
-defines outputs, and the [literature guide](docs/literature.md) covers eligibility.
+defines outputs, the [acquisition reference](docs/acquisition.md) covers plans
+and `quarry-successors-v1`, and the [literature guide](docs/literature.md)
+covers eligibility.
 
 ## Diagnosing checks
 

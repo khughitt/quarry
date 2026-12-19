@@ -42,9 +42,11 @@ indexes (PubMed, Europe PMC, NASA ADS and arXiv) are selected explicitly
 with `--in`.
 
 The [CLI guide](docs/cli.md) covers filtering, identifiers, terms and file
-selection. See the [JSON model](docs/output.md) for automation and the
-[literature guide](docs/literature.md) for publication metadata and full-text
-locators. [AGENTS.md](AGENTS.md) describes development and verification.
+selection. See the [JSON model](docs/output.md) for automation, the
+[acquisition reference](docs/acquisition.md) for static/traversal plans and
+`quarry-successors-v1`, and the [literature guide](docs/literature.md) for
+publication metadata and full-text locators. [AGENTS.md](AGENTS.md) describes
+development and verification.
 Agent instructions and catalog-generated resource notes live in
 [skills/](skills/quarry/SKILL.md).
 
@@ -58,10 +60,13 @@ Agent instructions and catalog-generated resource notes live in
 
 ## Consumers
 
-Automation can request JSON with `--json`. The formats are currently
-unversioned. `files --acquisition` emits a request naming selected files,
-HTTP(S) locations and available SHA-256 expectations. A consuming retrieval
-tool sets its own bounds, retrieves bytes and records provenance.
+Automation can request JSON with `--json`. The CLI JSON and acquisition-plan
+formats are currently unversioned; `quarry successors` implements
+`quarry-successors-v1`. `files --acquisition` emits a request naming selected
+files, HTTP(S) locations and available SHA-256 expectations; `files --plan`
+and `plan` emit acquisition plans (see the
+[acquisition reference](docs/acquisition.md)). A consuming retrieval tool sets
+its own bounds, retrieves bytes and records provenance.
 
 ## License
 

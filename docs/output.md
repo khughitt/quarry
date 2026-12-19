@@ -2,10 +2,11 @@
 
 Type: data model; document types 1. The CLI JSON formats are currently
 unversioned. This describes emitted fields, omission rules and failures for
-automation. The [CLI guide](cli.md) covers commands and diagnosis, and the
-[literature guide](literature.md) defines publication-specific availability
-fields. Ontology release versions describe their own data and do not
-version this JSON format.
+automation. The [CLI guide](cli.md) covers commands and diagnosis, the
+[acquisition reference](acquisition.md) defines static and traversal plans and
+the `quarry-successors-v1` protocol, and the [literature guide](literature.md)
+defines publication-specific availability fields. Ontology release versions
+describe their own data and do not version this JSON format.
 
 ## Record
 
@@ -170,7 +171,10 @@ body or non-404 HTTP failure raises `upstream_failed`. Neither `verified` nor
 
 The request contains `title` (record title, falling back to its CURIE),
 `locator` (accession: followed by the canonical record CURIE) and
-`resources` (a nonempty array of selected resources).
+`resources` (a nonempty array of selected resources). Static plans
+(`files --plan`), traversal plans (`quarry plan`) and the
+`quarry-successors-v1` protocol are defined in the
+[acquisition reference](acquisition.md).
 
 ## Acquisition resource
 
@@ -329,37 +333,6 @@ A runtime failure emits `{"error": {"kind": "...", "detail": "..."}}` on
 stderr with exit 1. Wrong command usage emits text on stderr with exit 2.
 Pretty mode renders human text for the same outcomes. Check diagnosis is
 documented in the [CLI guide](cli.md#diagnose-output-and-failures) and
-[developer guide](../AGENTS.md#diagnosing-checks).
-
-## Acquisition plan and successor protocol
-
-Plans have `title`, `locator`, `resource`, `native`, `parameters` and ordered
-`seeds`. Each seed has a URL, a member path and an optional expected SHA-256
-digest. Static plans retain the lookup metadata and selected file names.
-Traversal plans additionally carry `traversal`, `traversal_identity` and
-per-host `politeness` hints in seconds. Retrieval bounds belong to science.
-The query locator is `instrument:quarry/RESOURCE/HEX`, using the SHA-256
-of the RFC 8785 JSON for normalized parameters.
-
-`quarry successors` speaks JSON Lines on standard input and output. Open
-with `{"plan":...}` for an identity reply. A reconstructed plan mismatch adds
-a `drift` message to that reply and ends the exchange. A data frame contains
-`items` with 1–128 ordered objects containing `seq`, `request` and the local
-held response `path`. The reply begins with `identity` and `count`. For each
-sequence the worker emits zero or more `{seq,child}` frames then
-`{seq,done:true}`, or `{seq,error}` on provider refusal. Identity drift ends
-the exchange. Before committing a recovery prefix, send `{"sync":true}` and
-require a reply with the same identity and `"synced":true`. Closing standard
-input finishes the operation. The identity
-hash covers the traversal name, executed adapter source and catalog resource
-bytes, each framed with its length in eight unsigned big-endian bytes.
-
-The BioStudies traversal seeds `counts/before.json` with the numbered
-ArrayExpress facet query at size 1. It follows the returned cursor chain in
-`listings/page-{ordinal}.json` and requests one `studies/{accession}.json`
-member per listing hit. The terminal listing requests `counts/after.json`
-with the same numbered query as the seed. Quarry checks each held response
-and Science replays the request graph. The Data projection checks the whole
-member set and requires both exact counts to equal the number of distinct
-accessions. The resulting evidence describes retrieval from the live index
-over the recorded interval.
+[developer guide](../AGENTS.md#diagnosing-checks); plan and successor errors
+(`invalid_plan`, `invalid_traversal`) and drift frames are documented in the
+[acquisition reference](acquisition.md#failures-and-drift).
