@@ -34,6 +34,14 @@ class _PmcPreflight:
     files_eligible: bool
 
 
+@dataclass(frozen=True)
+class _ParsedSummary:
+    record: dict
+    date: str | None
+    xrefs: tuple[str, ...]
+    pmcid: str | None
+
+
 def compile_query(query: Query) -> str:
     if query.native is not None:
         return query.native
@@ -81,18 +89,9 @@ def _select_pmcid(pmc_locals: list[str]) -> str | None:
     return unversioned[0] if unversioned else pmc_locals[0]
 
 
-def _pmcid(d: dict, registry: Registry) -> str | None:
+def _parse_summary(d: dict, registry: Registry, *, verify_doi: bool = False) -> _ParsedSummary:
     d = _valid(d)
-    pmc_locals = [
-        _identifier("pmc", a["value"], registry).split(":", 1)[1]
-        for a in d.get("articleids") or []
-        if a.get("idtype") == "pmc" and a.get("value") is not None
-    ]
-    return _select_pmcid(pmc_locals)
-
-
-def _row(d: dict, registry: Registry, core: Mapping[str, str] | None = None, *, verify_doi: bool = False) -> Result:
-    d = _valid(d)
+    pub_date = eutils.iso_date(d.get("sortpubdate"))
     dois: list[str] = []
     pmcs: list[str] = []
     for a in d.get("articleids") or []:
@@ -107,19 +106,27 @@ def _row(d: dict, registry: Registry, core: Mapping[str, str] | None = None, *, 
             dois.append(_identifier("doi", val, registry))
         elif prefix == "pmc" and val is not None:
             pmcs.append(_identifier("pmc", val, registry))
-    _select_pmcid([p.split(":", 1)[1] for p in pmcs])
-    xrefs = tuple(dict.fromkeys([*dois, *pmcs]))
-    resolved_core = dict(core) if core is not None else {"in_pmc": "Y" if pmcs else "N"}
+    pmcid = _select_pmcid([p.split(":", 1)[1] for p in pmcs])
+    return _ParsedSummary(record=d, date=pub_date, xrefs=tuple(dict.fromkeys([*dois, *pmcs])), pmcid=pmcid)
+
+
+def _build_row(parsed: _ParsedSummary, core: Mapping[str, str] | None = None) -> Result:
+    d = parsed.record
+    resolved_core = dict(core) if core is not None else {"in_pmc": "Y" if parsed.pmcid is not None else "N"}
     return Result(
         id=f"pubmed:{d['uid']}",
         resource="pubmed",
         kind="publication",
         title=d.get("title") or "",
-        date=eutils.iso_date(d.get("sortpubdate")),
+        date=parsed.date,
         summary=d.get("fulljournalname") or None,
-        xrefs=xrefs,
+        xrefs=parsed.xrefs,
         domain_fields={"core": resolved_core} if resolved_core else {},
     )
+
+
+def _row(d: dict, registry: Registry, core: Mapping[str, str] | None = None, *, verify_doi: bool = False) -> Result:
+    return _build_row(_parse_summary(d, registry, verify_doi=verify_doi), core)
 
 
 def _local(tag: str) -> str:
@@ -266,14 +273,11 @@ class Pubmed:
         record = eutils.esummary_one(client, self.route, "pubmed", curie.local)
         if record is None:
             raise QuarryError("not_found", f"{curie} is not in PubMed")
-        initial = _row(record, self.registry)
-        pmcid = _pmcid(record, self.registry)
-        if pmcid is None:
-            return initial, None, None
-        if UNVERSIONED_PMC.fullmatch(pmcid) is None:
-            return initial, pmcid, None
-        preflight = self._fetch_pmc_fm(client, pmcid, curie.local)
-        return _row(record, self.registry, preflight.core), pmcid, preflight
+        parsed = _parse_summary(record, self.registry)
+        if parsed.pmcid is None or UNVERSIONED_PMC.fullmatch(parsed.pmcid) is None:
+            return _build_row(parsed), parsed.pmcid, None
+        preflight = self._fetch_pmc_fm(client, parsed.pmcid, curie.local)
+        return _build_row(parsed, preflight.core), parsed.pmcid, preflight
 
     def show(self, client: Client, curie: Curie) -> Result:
         result, _, _ = self._show_with_preflight(client, curie)

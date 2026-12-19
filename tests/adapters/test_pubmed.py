@@ -246,6 +246,74 @@ def test_conflicting_pmc_identities_fail_before_oai(pmc_values):
         assert caught.value.kind == "upstream_failed" and transport.pending == []
 
 
+@pytest.mark.parametrize("articleids, with_oai, expected_id_calls", [
+    (SUMMARY["articleids"], True, 2),
+    (
+        [
+            {"idtype": "pubmed", "value": "38195712"},
+            {"idtype": "doi", "value": "10.1038/s41582-023-00915-x"},
+            {"idtype": "pmc", "value": "PMC1234567.1"},
+            {"idtype": "pmc", "value": "PMC1234567"},
+        ],
+        True,
+        3,
+    ),
+    ([{"idtype": "pubmed", "value": "38195712"}, {"idtype": "pmc", "value": "PMC3257301.1"}], False, 1),
+    ([{"idtype": "pubmed", "value": "38195712"}, {"idtype": "doi", "value": "10.1038/s41582-023-00915-x"}], False, 1),
+])
+def test_show_and_files_parse_esummary_once(monkeypatch, articleids, with_oai, expected_id_calls):
+    summary = {**SUMMARY, "articleids": articleids}
+    counts = {"valid": 0, "identifier": 0, "select_pmcid": 0, "iso_date": 0}
+    orig_valid = pubmed._valid
+    orig_identifier = pubmed._identifier
+    orig_select = pubmed._select_pmcid
+    orig_iso_date = pubmed.eutils.iso_date
+
+    def count_valid(d):
+        counts["valid"] += 1
+        return orig_valid(d)
+
+    def count_identifier(prefix, local, registry):
+        counts["identifier"] += 1
+        return orig_identifier(prefix, local, registry)
+
+    def count_select(pmc_locals):
+        counts["select_pmcid"] += 1
+        return orig_select(pmc_locals)
+
+    def count_iso_date(raw):
+        counts["iso_date"] += 1
+        return orig_iso_date(raw)
+
+    monkeypatch.setattr(pubmed, "_valid", count_valid)
+    monkeypatch.setattr(pubmed, "_identifier", count_identifier)
+    monkeypatch.setattr(pubmed, "_select_pmcid", count_select)
+    monkeypatch.setattr(pubmed.eutils, "iso_date", count_iso_date)
+
+    for fn in (PUBMED.show, PUBMED.files):
+        for k in counts:
+            counts[k] = 0
+        exchanges = [one_record(summary), oai("PMC1234567")] if with_oai else [one_record(summary)]
+        transport = ReplayTransport(exchanges)
+        fn(replay_client(transport), Curie("pubmed", "38195712"))
+        assert transport.pending == []
+        assert counts == {
+            "valid": 1,
+            "identifier": expected_id_calls,
+            "select_pmcid": 1,
+            "iso_date": 1,
+        }
+
+
+def test_malformed_sortpubdate_fails_before_oai_preflight():
+    bad = {**SUMMARY, "sortpubdate": "Feb 2024"}
+    for fn in (PUBMED.show, PUBMED.files):
+        transport = ReplayTransport([one_record(bad)])
+        with pytest.raises(QuarryError) as caught:
+            fn(replay_client(transport), Curie("pubmed", "38195712"))
+        assert caught.value.kind == "upstream_failed" and transport.pending == []
+
+
 def test_a_summary_whose_uid_is_not_a_string_is_an_upstream_error():
     # the request names a valid uid; only the answering record is corrupt (the `esummary` helper joins request ids)
     q = pubmed.compile_query(Query(phrases=("x",)))
