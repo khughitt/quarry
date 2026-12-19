@@ -34,7 +34,7 @@ Use the just recipes so tools/tt records each run; never call pytest directly.
 
 - `src/quarry/`: the Python package; `src/quarry/commands/` holds one module per command group (`src/quarry/cli.py` dispatches).
 - `src/quarry/catalog/`: resource and domain TOML data files read by `src/quarry/catalog.py` (data directory, not a Python package). The registry comes from refs.
-- `src/quarry/adapters/`: one module per supported resource; `eutils.py` and `ols.py` are shared across adapters.
+- `src/quarry/adapters/`: resource adapters (`ols.py` serves OLS ontologies; `eutils.py` is shared).
 - `tests/`: tests mirroring `src/quarry/` (`tests/adapters/`, `tests/commands/`); `tests/fixtures/` holds recorded responses and fake adapters.
 - `tests/recordings/`: scenario modules shared by `scripts/record.py` and offline replay tests (kept under `tests/` beside the fixtures and replay suites that import them).
 - `scripts/live.py` and `scripts/record.py`: maintenance scripts run by `just live` (one probe per catalog route, checked by `tests/test_live.py`) and `just record <resource>`.

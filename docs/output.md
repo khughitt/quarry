@@ -40,7 +40,7 @@ available, the biology entry is omitted as well.
 Heliophysics metadata uses `domain_fields.heliophysics`. Whenever a
 heliophysics resource supplies observation time, its records carry ISO 8601
 UTC `start` and, when the observation is a span rather than an instant,
-`end`—whether or not the search carried `--during` or `--at`. `Result.date`
+`end`—whether or not the search carried `--during` or `--at`. `date`
 remains the independent release or archive date (omitted when the resource
 provides none). Adapters may include additional string-valued metadata keys
 under `domain_fields.heliophysics` when supplied by the provider (such as
