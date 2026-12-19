@@ -783,3 +783,132 @@ def test_record_and_replay_preserve_and_distinguish_x_cursor_header():
     with pytest.raises(LookupError, match="no recorded exchange"):
         replayed_client.request(route(interval=0), "POST", "articles/search", json={"search_for": '"x"'},
                                 headers={"X-Cursor": "tok-1"})
+
+
+@pytest.mark.parametrize("param", ["api_key", "access_token", "notify"])
+def test_replay_mismatch_redacts_catalog_credential_query_params_and_keeps_match_behavior(param):
+    sentinel = "SYNTH+cred/9=odd space"
+    ex = exchange("GET", "https://eutils.example/entrez/esearch.fcgi", {"db": "pubmed"})
+    transport = ReplayTransport([ex])
+    c = Client(transport=transport, throttle=Throttle(FakeClock()), environ={"TEST_KEY": sentinel})
+    with pytest.raises(LookupError, match="no recorded exchange") as caught:
+        c.request(keyed(key_param=param), "GET", "esearch.fcgi", params={"db": "pubmed"})
+    msg = str(caught.value)
+    assert transport.pending == [ex]
+    for spelling in (sentinel, "SYNTH%2Bcred%2F9%3Dodd", "SYNTH+cred"):
+        assert spelling not in msg
+    assert f'["{param}", "REDACTED"]' in msg
+
+    # Match behavior is unchanged: an exchange carrying the unstripped param still matches only that exact value.
+    exact = exchange("GET", "https://eutils.example/entrez/esearch.fcgi", {"db": "pubmed", param: sentinel})
+    exact_transport = ReplayTransport([exact])
+    assert Client(transport=exact_transport, throttle=Throttle(FakeClock()), environ={"TEST_KEY": sentinel}).request(
+        keyed(key_param=param), "GET", "esearch.fcgi", params={"db": "pubmed"}
+    ).status_code == 200
+    assert exact_transport.pending == []
+
+
+def test_replay_mismatch_scrubs_echoed_credentials_in_url_query_form_and_json_body(monkeypatch):
+    # 1. Custom secret param value echoed in path, another query param, and JSON body (including JSON escapes)
+    custom = "SYNTH/key-7f3a"
+    t1 = ReplayTransport([], secrets=frozenset({"custom_tok"}))
+    with httpx.Client(transport=t1) as c:
+        with pytest.raises(LookupError, match="no recorded exchange") as caught1:
+            c.post(
+                "https://h.example/SYNTH%2Fkey-7f3a/go",
+                params={"custom_tok": custom, "echo": custom},
+                content=r'{"echo": "SYNTH\/key-7f3a", "u": "\u0053YNTH/key-7f3a"}',
+                headers={"Content-Type": "application/json"},
+            )
+    msg1 = str(caught1.value)
+    assert custom not in msg1 and "SYNTH%2Fkey-7f3a" not in msg1 and "key-7f3a" not in msg1
+    assert r"\u0053YNTH" not in msg1 and "custom_tok" not in msg1
+    shown1 = json.loads(msg1.removeprefix("no recorded exchange left for "))
+    assert shown1["url"] == "https://h.example/REDACTED/go"
+    assert shown1["query"] == [["echo", "REDACTED"]]
+    assert json.loads(shown1["body"]) == {"echo": "REDACTED", "u": "REDACTED"}
+
+    # 2. Bearer Authorization token echoed in query/body
+    bearer = "SYNTH-ADS-TOKEN-42"
+    t2 = ReplayTransport([])
+    with pytest.raises(LookupError, match="no recorded exchange") as caught2:
+        Client(transport=t2, throttle=Throttle(FakeClock()), environ={"ADS_DEV_KEY": bearer}).request(
+            bearer_route(), "POST", "search/query", params={"q": bearer}, json={"echo": bearer}
+        )
+    msg2 = str(caught2.value)
+    assert bearer not in msg2 and "REDACTED" in msg2
+    shown2 = json.loads(msg2.removeprefix("no recorded exchange left for "))
+    assert shown2["query"] == [["q", "REDACTED"]]
+    assert json.loads(shown2["body"]) == {"echo": "REDACTED"}
+
+    # 3. Form-encoded body carrying a catalog credential parameter and env-var credential echo
+    env_key = "SYNTH+NCBI/ENV=99"
+    form_key = "SYNTH+FORM/KEY=88"
+    monkeypatch.setenv("NCBI_API_KEY", env_key)
+    t3 = ReplayTransport([])
+    with httpx.Client(transport=t3) as c:
+        with pytest.raises(LookupError, match="no recorded exchange") as caught3:
+            c.post(
+                "https://eutils.example/entrez/esummary.fcgi",
+                params={"note": env_key},
+                data={"db": "pubmed", "api_key": form_key},
+            )
+    msg3 = str(caught3.value)
+    for leaked in (env_key, form_key, "SYNTH%2BFORM", "SYNTH%2BNCBI"):
+        assert leaked not in msg3
+    shown3 = json.loads(msg3.removeprefix("no recorded exchange left for "))
+    assert shown3["query"] == [["note", "REDACTED"]]
+    assert "api_key=REDACTED" in shown3["body"]
+
+
+def test_replay_mismatch_redaction_survives_catalog_load_monkeypatch(monkeypatch):
+    from quarry import catalog as catalog_mod
+
+    class MinimalRoute:
+        url = "https://a"
+
+    class MinimalResource:
+        routes = (MinimalRoute(),)
+
+    class MinimalCatalog:
+        resources = {"a": MinimalResource()}
+
+    # Trigger a replay mismatch while catalog.load is monkeypatched to a minimal test catalog
+    with monkeypatch.context() as mp:
+        mp.setattr(catalog_mod, "load", lambda *a, **kw: MinimalCatalog())
+        with httpx.Client(transport=ReplayTransport([])) as c:
+            with pytest.raises(LookupError, match="no recorded exchange"):
+                c.get("https://eutils.example/entrez/esearch.fcgi", params={"db": "pubmed"})
+
+    # After monkeypatch restores catalog.load, real catalog credentials must still be redacted
+    sentinel = "SYNTH-AFTER-MONKEYPATCH-77"
+    with httpx.Client(transport=ReplayTransport([])) as c:
+        with pytest.raises(LookupError, match="no recorded exchange") as caught:
+            c.get("https://eutils.example/entrez/esearch.fcgi", params={"db": "pubmed", "api_key": sentinel})
+    msg = str(caught.value)
+    assert sentinel not in msg
+    shown = json.loads(msg.removeprefix("no recorded exchange left for "))
+    assert shown["query"] == [["api_key", "REDACTED"], ["db", "pubmed"]]
+
+    # A later monkeypatch adding a custom credential param takes effect immediately (no stale cache)
+    class CustomRoute:
+        key_param = "custom_cat_key"
+        key_env = None
+        key_header = None
+
+    class CustomResource:
+        routes = (CustomRoute(),)
+
+    class CustomCatalog:
+        resources = {"custom": CustomResource()}
+
+    custom_val = "SYNTH-CUSTOM-CAT-88"
+    with monkeypatch.context() as mp:
+        mp.setattr(catalog_mod, "load", lambda *a, **kw: CustomCatalog())
+        with httpx.Client(transport=ReplayTransport([])) as c:
+            with pytest.raises(LookupError, match="no recorded exchange") as caught_custom:
+                c.get("https://custom.example/api", params={"custom_cat_key": custom_val})
+    msg_custom = str(caught_custom.value)
+    assert custom_val not in msg_custom
+    shown_custom = json.loads(msg_custom.removeprefix("no recorded exchange left for "))
+    assert shown_custom["query"] == [["custom_cat_key", "REDACTED"]]

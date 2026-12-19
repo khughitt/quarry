@@ -5,16 +5,62 @@ transport that scrubs credentials before saving."""
 from __future__ import annotations
 
 import json
+import os
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 import httpx
 
+from quarry import catalog as catalog_mod
 from quarry.catalog import Catalog
 from quarry.http import REDACTED, Client, Throttle, _scrub, _with_key_param
 
+__all__ = [
+    "KEPT_HEADERS",
+    "RecordingTransport",
+    "ReplayTransport",
+    "VirtualClock",
+    "exchange",
+    "exchange_key",
+    "replay_client",
+    "secret_params",
+]
+
 KEPT_HEADERS = ("content-type", "retry-after", "location", "last-modified", "x-cursor")
+
+
+def _catalog_credentials() -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    cat = catalog_mod.load()
+    routes = [r for res in cat.resources.values() for r in res.routes]
+    params = frozenset(p for r in routes if (p := getattr(r, "key_param", None)))
+    envs = frozenset(e for r in routes if (e := getattr(r, "key_env", None)))
+    headers = frozenset(h.lower() for r in routes if (h := getattr(r, "key_header", None)))
+    return params, envs, headers
+
+
+def _scrub_value(value, secret_values: Sequence[str]):
+    if isinstance(value, dict):
+        return {_scrub(k, secret_values): _scrub_value(v, secret_values) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_scrub_value(v, secret_values) for v in value]
+    return _scrub(value, secret_values) if isinstance(value, str) else value
+
+
+def _scrub_body(text: str, secret_values: Sequence[str]) -> str:
+    try:
+        json.loads(text)
+    except ValueError:
+        return _scrub(text, secret_values)
+
+    def scrub_token(match):
+        value = json.loads(match[0]) if match[0].startswith('"') else match[0]
+        scrubbed = _scrub(value, secret_values)
+        return json.dumps(scrubbed) if scrubbed != value else match[0]
+
+    # Decode tokens, preserving whitespace and untouched escapes for exact replay.
+    return re.sub(r'"(?:[^"\\]|\\.)*"|[^{}\[\],:\s]+', scrub_token, text)
 
 
 class VirtualClock:
@@ -78,6 +124,45 @@ class ReplayTransport(httpx.BaseTransport):
     def from_files(cls, paths: Iterable[Path], secrets: frozenset[str] = frozenset()) -> ReplayTransport:
         return cls([e for p in paths for e in json.loads(Path(p).read_text())], secrets)
 
+    def _diagnostic_key(self, request: httpx.Request, key: dict) -> dict:
+        catalog_params, catalog_envs, catalog_headers = _catalog_credentials()
+        redact_params = self.secrets | catalog_params
+        secret_values: list[str] = []
+        for name, value in request.url.params.multi_items():
+            if name in redact_params and value:
+                secret_values.append(value)
+        for env_name in catalog_envs:
+            value = os.environ.get(env_name)
+            if value:
+                secret_values.append(value)
+        for header_name, value in request.headers.multi_items():
+            if header_name.lower() in catalog_headers and value:
+                secret_values.append(value)
+                if value.lower().startswith("bearer "):
+                    token = value[7:].strip()
+                    if token:
+                        secret_values.append(token)
+        body = key["body"]
+        if body is not None:
+            content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if content_type == "application/x-www-form-urlencoded":
+                for name, value in parse_qsl(body, keep_blank_values=True):
+                    if name in redact_params and value:
+                        secret_values.append(value)
+        shown = {
+            **key,
+            "query": [
+                [name, REDACTED] if name in redact_params else [name, value]
+                for name, value in key["query"]
+            ],
+        }
+        if secret_values:
+            shown = {
+                k: (_scrub_body(v, secret_values) if k == "body" and v is not None else _scrub_value(v, secret_values))
+                for k, v in shown.items()
+            }
+        return shown
+
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         key = exchange_key(request, self.secrets)
         for index, ex in enumerate(self.pending):
@@ -85,7 +170,7 @@ class ReplayTransport(httpx.BaseTransport):
                 del self.pending[index]
                 r = ex["response"]
                 return httpx.Response(r["status"], headers=r["headers"], content=r["body"].encode("utf-8"), request=request)
-        raise LookupError(f"no recorded exchange left for {json.dumps(key)}")
+        raise LookupError(f"no recorded exchange left for {json.dumps(self._diagnostic_key(request, key))}")
 
 
 class RecordingTransport(httpx.BaseTransport):
@@ -101,25 +186,10 @@ class RecordingTransport(httpx.BaseTransport):
         return _scrub(text, self.secret_values)
 
     def _scrub_request(self, value):
-        if isinstance(value, dict):
-            return {self._scrub(k): self._scrub_request(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [self._scrub_request(v) for v in value]
-        return self._scrub(value) if isinstance(value, str) else value
+        return _scrub_value(value, self.secret_values)
 
     def _scrub_body(self, text: str) -> str:
-        try:
-            json.loads(text)
-        except ValueError:
-            return self._scrub(text)
-
-        def scrub_token(match):
-            value = json.loads(match[0]) if match[0].startswith('"') else match[0]
-            scrubbed = self._scrub(value)
-            return json.dumps(scrubbed) if scrubbed != value else match[0]
-
-        # Decode tokens, preserving whitespace and untouched escapes for exact replay.
-        return re.sub(r'"(?:[^"\\]|\\.)*"|[^{}\[\],:\s]+', scrub_token, text)
+        return _scrub_body(text, self.secret_values)
 
     def _scrub_url(self, text: str) -> str:
         url = httpx.URL(text)
