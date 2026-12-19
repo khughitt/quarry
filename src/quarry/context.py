@@ -12,6 +12,8 @@ from quarry import ids
 from quarry.errors import QuarryError
 from quarry.http import Client
 
+__all__ = ["CATALOG_ROOT", "Env", "load_unchecked", "make_client", "open_env"]
+
 CATALOG_ROOT = catalog_mod.CATALOG_ROOT
 
 
@@ -28,7 +30,10 @@ def load_unchecked() -> Env:
 
 
 def open_env() -> Env:
-    env = load_unchecked()
+    try:
+        env = load_unchecked()
+    except catalog_mod.CatalogError as error:
+        raise QuarryError("catalog_invalid", f"{error.detail} (run `quarry check`)") from None
     findings = catalog_mod.check(env.catalog, env.registry, collisions=env.collisions)
     if findings:
         detail = "; ".join(f"{f.where}: {f.detail}" for f in findings)
