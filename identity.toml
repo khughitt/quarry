@@ -9,8 +9,8 @@ purpose = "One CLI and skills over scientific resources, with domains as lenses"
 abstract = """
 quarry gives people and agents one interface to scientific repositories, knowledgebases, \
 identifiers and ontologies, with each resource's pitfalls handled once. Domains (core, \
-biology, later chemistry, physics, astronomy) select what is searched; the commands and \
-their options stay the same in every domain.
+biology, heliophysics; later chemistry, physics, astronomy) select what is searched; the \
+commands and their options stay the same in every domain.
 """
 authority = []
 subsystems = []
